@@ -37,6 +37,9 @@ public:
 	// caller must have already ended the frame. Used by the threaded-render
 	// screen path to guarantee GPU completion before signalling RENDER_DONE.
 	void WaitForLastFrame();
+	// Block until every committed frame has finished on the GPU (bounded).
+	// Works at any point in a frame, unlike WaitForLastFrame().
+	void WaitAllFrames();
 	id<MTLCommandBuffer> Allocate();
 
 	int GetIndex() const {

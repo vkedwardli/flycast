@@ -279,3 +279,12 @@ void MetalCommandPool::WaitForLastFrame()
 			logGpuWaitTimeout("WaitForLastFrame");
 	}
 }
+
+void MetalCommandPool::WaitAllFrames()
+{
+	// A slot's event is nil until its first commit, or after a frame with no
+	// command buffer. An event already signaled returns at once.
+	for (id<MTLSharedEvent> event : events)
+		if (event != nil && !waitForEvent(event, 200))
+			logGpuWaitTimeout("WaitAllFrames");
+}
