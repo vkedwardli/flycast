@@ -19,9 +19,12 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
 
     strategy:
+      fail-fast: false
       matrix:
         config:
-          - { name: x86_64-w64-mingw32, os: windows-2022, shell: 'msys2 {0}', arch: x64, cmakeArgs: -G Ninja -DUSE_DISCORD=ON -DUSE_LIBCDIO=ON -DUSE_HOST_SDL=OFF, destDir: win, buildType: RelWithDebInfo, packagePath: artifact/flycast-x86_64-w64-mingw32.zip }
+          - { name: i686-pc-windows-msvc, os: windows-2022, shell: cmd, arch: x86, cmakeArgs: -G Ninja -DUSE_HOST_SDL=OFF, buildType: Release }
+          - { name: x86_64-pc-windows-msvc, os: windows-2022, shell: cmd, arch: x64, cmakeArgs: -G Ninja -DUSE_DISCORD=ON -DUSE_HOST_SDL=OFF, buildType: Release }
+          - { name: x86_64-w64-mingw32, os: windows-2022, shell: 'msys2 {0}', cmakeArgs: -G Ninja -DUSE_DISCORD=ON -DUSE_LIBCDIO=ON -DUSE_HOST_SDL=OFF, destDir: win, buildType: RelWithDebInfo, packagePath: artifact/flycast-x86_64-w64-mingw32.zip }
 
     steps:
       - name: Set up build environment (macOS)
@@ -187,15 +190,29 @@ jobs:
           fi
         if: matrix.config.name == 'apple-darwin'
 
-      - name: Verify bundled SDL2 in the stripped executable
+      - name: Verify native SDL2 in flycast.exe
+        shell: bash
         run: |
           set -eu
-          grep -Fx 'USE_HOST_SDL:BOOL=OFF' build/CMakeCache.txt
+          tr -d '\r' < build/CMakeCache.txt | grep -Fx 'USE_HOST_SDL:BOOL=OFF'
           revision=$(awk -F'"' '/^#define SDL_REVISION / {print $2; exit}' build/core/deps/SDL/include/SDL2/SDL_revision.h)
           test -n "$revision"
           echo "Checking $revision"
           grep -aFq "$revision" artifact/bin/flycast.exe
-          if objdump -p artifact/bin/flycast.exe | grep -i 'DLL Name: .*SDL'; then
+
+      - name: Inspect MinGW DLL imports
+        if: matrix.config.name == 'x86_64-w64-mingw32'
+        run: objdump -p artifact/bin/flycast.exe > imports.txt
+
+      - name: Inspect MSVC DLL imports
+        if: matrix.config.shell == 'cmd'
+        run: dumpbin.exe /dependents artifact\bin\flycast.exe > imports.txt
+
+      - name: Check static SDL linkage
+        shell: bash
+        run: |
+          grep -iF 'kernel32.dll' imports.txt
+          if grep -iE 'SDL[23][^[:space:]]*\.dll' imports.txt; then
             exit 1
           fi
 
