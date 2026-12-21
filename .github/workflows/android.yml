@@ -4,6 +4,7 @@ on:
   push:
     branches-ignore:
       - 'l10n_**'
+      - 'ci/windows-sdl2'
   pull_request:
 
 jobs:
