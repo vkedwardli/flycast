@@ -86,6 +86,7 @@ jobs:
       # Later SDL2 revisions disable joystick Raw Input by default on Windows.
       - name: Keep the Windows joystick defaults from SDL 2.32.10
         if: matrix.config.name == 'x86_64-w64-mingw32'
+        shell: bash
         run: git -C core/deps/SDL checkout --detach 5d249570393f7a37e037abf22cd6012a4cc56a71
 
       - name: Get git version
