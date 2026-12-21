@@ -196,7 +196,7 @@ jobs:
         run: |
           set -eu
           tr -d '\r' < build/CMakeCache.txt | grep -Fx 'USE_HOST_SDL:BOOL=OFF'
-          revision=$(awk -F'"' '/^#define SDL_REVISION / {print $2; exit}' build/core/deps/SDL/include/SDL2/SDL_revision.h)
+          revision=$(awk -F'"' '/^#define SDL_REVISION / {rev=$2} END {print rev}' build/core/deps/SDL/include/SDL2/SDL_revision.h)
           test -n "$revision"
           echo "Checking $revision"
           grep -aFq "$revision" artifact/bin/flycast.exe
