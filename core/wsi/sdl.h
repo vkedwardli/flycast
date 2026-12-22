@@ -30,6 +30,9 @@ public:
 	void swap() override;
 	// The window may have moved to a monitor with a different refresh rate
 	void resize() override { gameSwapIntervalChanged = true; }
+	void endDrawing() override;
+	bool waitGpu(int64_t timeoutNs) override;
+	bool repeatFrame() override;
 	static void Create(void *window, void *display);
 
 private:
@@ -40,4 +43,5 @@ private:
 
 	SDL_GLContext glcontext = nullptr;
 	bool swapOnVSync = false;
+	void *frameDoneSync = nullptr;	// for waitGpu()
 };
