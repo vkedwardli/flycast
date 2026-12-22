@@ -140,7 +140,7 @@ public:
 		verify(p2 == nullptr);
 		memset(p1, 0, sz1);
 		verifyc(buffer->Unlock(p1, sz1, p2, sz2));
-		ringBuffer.setCapacity(config::AudioBufferSize * 4);
+		ringBuffer.setCapacity(bufferSize() * 4);
 
 		// Start the thread
 		audioThread = std::thread(&DirectSoundBackend::audioThreadMain, this);
@@ -163,6 +163,13 @@ public:
 			pushWait.Wait();
 
 		return 1;
+	}
+
+	bool getQueueLevel(u32& queued, u32& capacity) override
+	{
+		queued = ringBuffer.size() / 4;
+		capacity = ringBuffer.capacity() / 4;
+		return true;
 	}
 
 	void term() override

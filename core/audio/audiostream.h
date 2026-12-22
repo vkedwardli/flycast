@@ -15,6 +15,8 @@ public:
 	virtual bool init() = 0;
 	virtual u32 push(const void *data, u32 frames, bool wait) = 0;
 	virtual void term() {}
+	// How many frames wait to be played, and how many can. False: not known
+	virtual bool getQueueLevel(u32& queued, u32& capacity) { return false; }
 
 	struct Option {
 		std::string name;
@@ -46,6 +48,9 @@ protected:
 		: slug(slug), name(name) {
 		registerAudioBackend(this);
 	}
+	// The buffer size to use, in frames
+	static u32 bufferSize();
+
 	std::string name;
 
 private:
@@ -130,5 +135,12 @@ public:
 		buffer.resize(size);
 		readCursor = 0;
 		writeCursor = 0;
+	}
+
+	u32 size() {
+		return readSize();
+	}
+	u32 capacity() const {
+		return buffer.empty() ? 0 : (u32)buffer.size() - 1;
 	}
 };

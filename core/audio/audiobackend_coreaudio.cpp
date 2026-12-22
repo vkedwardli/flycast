@@ -146,7 +146,7 @@ public:
 			return false;
 		}
 
-		BUFSIZE = config::AudioBufferSize * 4;
+		BUFSIZE = bufferSize() * 4;
 		samples_temp = new u8[BUFSIZE]();
 		samples_rptr = 0;
 		samples_wptr = 0;
@@ -187,6 +187,13 @@ public:
 		}
 	
 		return 1;
+	}
+
+	bool getQueueLevel(u32& queued, u32& capacity) override
+	{
+		queued = (samples_wptr - samples_rptr + BUFSIZE) % BUFSIZE / 4;
+		capacity = BUFSIZE / 4 - 1;
+		return true;
 	}
 
 	void term() override

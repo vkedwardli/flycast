@@ -78,7 +78,7 @@ public:
 			}
 		}
 	
-		sample_buffer_size = std::max<u32>(SAMPLE_COUNT * 2, config::AudioBufferSize);
+		sample_buffer_size = std::max<u32>(SAMPLE_COUNT * 2, bufferSize());
 		sample_buffer = new uint32_t[sample_buffer_size]();
 		sample_count = 0;
 
@@ -147,6 +147,14 @@ public:
 		stream_mutex.unlock();
 
 		return 1;
+	}
+
+	bool getQueueLevel(u32& queued, u32& capacity) override
+	{
+		const std::lock_guard<std::mutex> _(stream_mutex);
+		queued = sample_count;
+		capacity = sample_buffer_size;
+		return true;
 	}
 
 	void term() override

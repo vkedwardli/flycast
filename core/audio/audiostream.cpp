@@ -1,6 +1,9 @@
 #include "audiostream.h"
 #include "cfg/option.h"
 #include "emulator.h"
+#include "pacing/pacing.h"
+
+#include <cmath>
 
 static void registerForEvents();
 
@@ -48,17 +51,103 @@ AudioBackend *AudioBackend::getBackend(const std::string& slug)
 	return nullptr;
 }
 
-void WriteSample(s16 r, s16 l)
-{
-	Buffer[writePtr].r = r * config::AudioVolume.dbPower();
-	Buffer[writePtr].l = l * config::AudioVolume.dbPower();
+// With the new frame pacing, the game doesn't wait for the sound. So the backend's buffer always holds some sound in reserve,
+// for a frame that comes late, and has room for one that comes early. The sound follows the game's speed, and plays up to 0.5%
+// faster or slower to keep the reserve.
+constexpr float Reserve = 0.6f;		// of the buffer: 90% of the latency setting
+constexpr u32 MinPacedBuffer = 2822;	// 64 ms
 
+u32 AudioBackend::bufferSize()
+{
+	const u32 latency = config::AudioBufferSize;
+	return pacing::enabled() ? std::max(latency * 3 / 2, MinPacedBuffer) : latency;
+}
+
+class RateControl
+{
+public:
+	void reset() {
+		*this = RateControl();
+	}
+
+	// Calls push for each frame to play
+	template<typename F>
+	void write(SoundFrame frame, F push)
+	{
+		std::copy(history + 1, history + 4, history);
+		history[3] = frame;
+		while (position < 1)
+		{
+			push(SoundFrame { interpolate(&SoundFrame::l), interpolate(&SoundFrame::r) });
+			position += step;
+		}
+		position -= 1;
+	}
+
+	void update(float queueLevel)
+	{
+		constexpr float MaxChange = 0.005f;
+		level += (queueLevel - level) * 0.05f;
+		step = pacing::gameSpeed() / (1 + MaxChange * std::clamp(4 * (Reserve - level), -1.f, 1.f));
+	}
+
+private:
+	SoundFrame history[4] {};
+	double position = 0;	// between the two middle frames
+	double step = 1;
+	float level = Reserve;
+
+	s16 interpolate(s16 SoundFrame::*channel) const
+	{
+		const float a = history[0].*channel, b = history[1].*channel, c = history[2].*channel, d = history[3].*channel;
+		const float t = (float)position;
+		const float v = b + 0.5f * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+		return (s16)std::lround(std::clamp(v, -32768.f, 32767.f));
+	}
+};
+static RateControl rateControl;
+static const SoundFrame silence[SAMPLE_COUNT] {};
+static bool starting;	// the game made no sound yet
+
+static void pushPaced()
+{
+	u32 queued, capacity;
+	if (currentBackend->getQueueLevel(queued, capacity) && capacity != 0)
+	{
+		if (starting || queued == 0)
+			// The first sound, or the buffer ran dry: build up the reserve
+			for (; queued < capacity * Reserve; queued += SAMPLE_COUNT)
+				currentBackend->push(silence, SAMPLE_COUNT, false);
+		starting = false;
+		rateControl.update((float)(queued + SAMPLE_COUNT) / capacity);
+	}
+	currentBackend->push(Buffer, SAMPLE_COUNT, false);
+}
+
+static void playFrame(SoundFrame frame)
+{
+	Buffer[writePtr] = frame;
 	if (++writePtr == SAMPLE_COUNT)
 	{
 		if (currentBackend != nullptr)
-			currentBackend->push(Buffer, SAMPLE_COUNT, config::LimitFPS);
+		{
+			if (pacing::enabled())
+				pushPaced();
+			else
+				currentBackend->push(Buffer, SAMPLE_COUNT, config::LimitFPS);
+		}
 		writePtr = 0;
 	}
+}
+
+void WriteSample(s16 r, s16 l)
+{
+	const float volume = config::AudioVolume.dbPower();
+	const SoundFrame frame { (s16)(l * volume), (s16)(r * volume) };
+	if (pacing::enabled())
+		rateControl.write(frame, playFrame);
+	else
+		playFrame(frame);
 }
 
 void InitAudio()
@@ -94,6 +183,13 @@ void InitAudio()
 	{
 		WARN_LOG(AUDIO, "Running without audio!");
 		return;
+	}
+	if (pacing::enabled())
+	{
+		rateControl.reset();
+		starting = true;
+		// Starts the device. It takes its first parts at once, so the reserve comes later.
+		currentBackend->push(silence, SAMPLE_COUNT, false);
 	}
 
 	if (audio_recording_started)
