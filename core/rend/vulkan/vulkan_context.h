@@ -22,6 +22,9 @@
 
 #ifdef USE_VULKAN
 #include "vulkan.h"
+#ifdef TARGET_MAC
+#include "util/worker_thread.h"
+#endif
 
 #include <stdexcept>
 
@@ -119,6 +122,11 @@ public:
 	void BeginRenderPass();
 	void EndFrame(vk::CommandBuffer cmdBuffer = vk::CommandBuffer());
 	void Present() noexcept;
+	bool waitGpu(int64_t timeoutNs) override;
+	bool framesWaitInLine() override {
+		return presentMode == vk::PresentModeKHR::eFifo;
+	}
+	bool repeatFrame() override;
 	void PresentFrame(vk::Image image, vk::ImageView imageView, const vk::Extent2D& extent, float aspectRatio) noexcept;
 	void PresentLastFrame();
 	bool GetLastFrame(std::vector<u8>& data, int& width, int& height);
@@ -217,6 +225,9 @@ private:
 	bool InitInstance(const char** extensions, uint32_t extensions_count);
 	void InitImgui();
 	void DoSwapAutomation();
+	vk::PresentModeKHR ChoosePresentMode();
+	vk::Result PacedPresent(bool repeat);
+	void ReadScreenTimes();
 	void DrawFrame(vk::ImageView imageView, const vk::Extent2D& extent, float aspectRatio);
 	vk::SurfaceKHR GetSurface() const { return *surface; }
 
@@ -249,6 +260,13 @@ private:
 	bool provokingVertexSupported = false;
 	bool bufferDeviceAddressSupported = false;
 	bool dynamicLocalReadSupported = false;
+	bool fifoLatestReadySupported = false;
+	bool screenTimesSupported = false;	// macOS: VK_GOOGLE_display_timing
+	u32 presentId = 0;
+	int framesOnTheWay = 0;				// presented, but not on the screen yet
+#ifdef TARGET_MAC
+	WorkerThread presentThread { "Flycast-present" };
+#endif
 	u32 vendorID = 0;
 	int swapInterval = 1;
 	vk::UniqueDevice device;
@@ -259,6 +277,7 @@ private:
 	std::vector<vk::UniqueImageView> imageViews;
 	u32 currentImage = 0;
 	vk::Format presentFormat = vk::Format::eUndefined;
+	vk::PresentModeKHR presentMode = vk::PresentModeKHR::eFifo;
 
 	vk::Queue graphicsQueue;
 	vk::Queue presentQueue;

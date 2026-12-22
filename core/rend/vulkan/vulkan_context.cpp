@@ -35,6 +35,12 @@
 #include "vulkan_driver.h"
 #include "rend/transform_matrix.h"
 #include "swappyvk.h"
+#include "pacing/pacing.h"
+#ifdef TARGET_MAC
+#include "pacing/refresh_lock.h"
+#include "pacing/precise_wait.h"
+#include <thread>
+#endif
 #if defined(__ANDROID__) && HOST_CPU == CPU_ARM64
 #include "adreno.h"
 #endif
@@ -500,12 +506,19 @@ bool VulkanContext::InitDevice()
 			// Enable VK_EXT_provoking_vertex if available
 			provokingVertexSupported = tryAddDeviceExtension(vk::EXTProvokingVertexExtensionName);
 			bufferDeviceAddressSupported = tryAddDeviceExtension(vk::KHRBufferDeviceAddressExtensionName);
+			if (pacing::enabled())
+				fifoLatestReadySupported = tryAddDeviceExtension(vk::KHRPresentModeFifoLatestReadyExtensionName)
+						|| tryAddDeviceExtension(vk::EXTPresentModeFifoLatestReadyExtensionName);
 		}
 		bool googleTimingSupported = false;
 #if defined(SWAPPY)
 		googleTimingSupported = tryAddDeviceExtension(vk::GOOGLEDisplayTimingExtensionName);
 		if (googleTimingSupported)
 			NOTICE_LOG(RENDERER, "VK_GOOGLE_display_timing supported");
+#endif
+#ifdef TARGET_MAC
+		if (pacing::enabled())
+			screenTimesSupported = tryAddDeviceExtension(vk::GOOGLEDisplayTimingExtensionName);
 #endif
 
 		dynamicLocalReadSupported = tryAddDeviceExtension(vk::KHRCreateRenderpass2ExtensionName)
@@ -520,7 +533,8 @@ bool VulkanContext::InitDevice()
 			vk::PhysicalDeviceProvokingVertexFeaturesEXT,
 			vk::PhysicalDeviceBufferDeviceAddressFeaturesKHR,
 			vk::PhysicalDeviceDynamicRenderingFeaturesKHR,
-			vk::PhysicalDeviceDynamicRenderingLocalReadFeaturesKHR
+			vk::PhysicalDeviceDynamicRenderingLocalReadFeaturesKHR,
+			vk::PhysicalDevicePresentModeFifoLatestReadyFeaturesKHR
 		> featuresChainHelper;
 
 		vk::PhysicalDeviceFeatures2& featuresChain = featuresChainHelper.get();
@@ -543,6 +557,10 @@ bool VulkanContext::InitDevice()
 			featuresChainHelper.unlink<vk::PhysicalDeviceDynamicRenderingFeaturesKHR>();
 			featuresChainHelper.unlink<vk::PhysicalDeviceDynamicRenderingLocalReadFeaturesKHR>();
 		}
+
+		auto& fifoLatestReadyFeatures = featuresChainHelper.get<vk::PhysicalDevicePresentModeFifoLatestReadyFeaturesKHR>();
+		if (!fifoLatestReadySupported)
+			featuresChainHelper.unlink<vk::PhysicalDevicePresentModeFifoLatestReadyFeaturesKHR>();
 
 		// Get the physical device's features
 		if (getPhysicalDeviceProperties2Supported && featuresChain.pNext)
@@ -572,6 +590,7 @@ bool VulkanContext::InitDevice()
 			else
 				NOTICE_LOG(RENDERER, "dynamicLocalReadSupported");
 		}
+		fifoLatestReadySupported &= (bool)fifoLatestReadyFeatures.presentModeFifoLatestReady;
 
 		samplerAnisotropy = features.samplerAnisotropy;
 		fragmentStoresAndAtomics = features.fragmentStoresAndAtomics;
@@ -603,6 +622,13 @@ bool VulkanContext::InitDevice()
 	    graphicsQueue = device->getQueue(graphicsQueueIndex, 0);
 	    presentQueue = device->getQueue(presentQueueIndex, 0);
 	    swappyvk::setQueueFamilyIndex(googleTimingSupported, device.get(), presentQueue, presentQueueIndex);
+#ifdef TARGET_MAC
+	    if (screenTimesSupported)
+	    {
+	        presentThread.start();
+	        presentThread.run([] { pacing::setRealtimeThread(true); });
+	    }
+#endif
 
 	    // Descriptor pool
         std::array<vk::DescriptorPoolSize, 11> pool_sizes =
@@ -705,6 +731,7 @@ void VulkanContext::CreateSwapChain()
 	try
 	{
 		device->waitIdle();
+		framesOnTheWay = 0;
 
 		if (!drawFences.empty())
 		{
@@ -771,32 +798,10 @@ void VulkanContext::CreateSwapChain()
 			if (!IsValid())
 				throw InvalidVulkanContext();
 
-			// The FIFO present mode is guaranteed by the spec to be supported
-			vk::PresentModeKHR swapchainPresentMode = vk::PresentModeKHR::eFifo;
-			// Use FIFO if VSync is enabled, otherwise use Immediate, or Mailbox if Immediate not available
-			if (!swapOnVSync)
-			{
-				bool mailboxSupported = false;
-				for (auto& presentMode : physicalDevice.getSurfacePresentModesKHR(GetSurface()))
-				{
-					if (presentMode == vk::PresentModeKHR::eMailbox)
-						mailboxSupported = true;
-					if (presentMode == vk::PresentModeKHR::eImmediate)
-					{
-						INFO_LOG(RENDERER, "Using immediate present mode");
-						swapchainPresentMode = vk::PresentModeKHR::eImmediate;
-						break;
-					}
-				}
-				if (swapchainPresentMode == vk::PresentModeKHR::eFifo && mailboxSupported)
-				{
-					// prefer mailbox over FIFO if immediate isn't available
-					INFO_LOG(RENDERER, "Using mailbox present mode");
-					swapchainPresentMode = vk::PresentModeKHR::eMailbox;
-				}
-			}
+			presentMode = ChoosePresentMode();
+			INFO_LOG(RENDERER, "Using %s present mode", vk::to_string(presentMode).c_str());
 #ifndef SWAPPY
-			if (swapOnVSync && config::DupeFrames && settings.display.refreshRate > 60.f)
+			if (swapOnVSync && config::DupeFrames && settings.display.refreshRate > 60.f && !pacing::enabled())
 				swapInterval = settings.display.refreshRate / 60.f;
 			else
 #endif
@@ -819,7 +824,7 @@ void VulkanContext::CreateSwapChain()
 			usage |= vk::ImageUsageFlagBits::eTransferSrc;
 #endif
 			vk::SwapchainCreateInfoKHR swapChainCreateInfo(vk::SwapchainCreateFlagsKHR(), GetSurface(), imageCount, targetSurfaceFormat.format, targetSurfaceFormat.colorSpace,
-					swapchainExtent, 1, usage, vk::SharingMode::eExclusive, 0, nullptr, preTransform, vk::CompositeAlphaFlagBitsKHR::eOpaque, swapchainPresentMode, true, nullptr);
+					swapchainExtent, 1, usage, vk::SharingMode::eExclusive, 0, nullptr, preTransform, vk::CompositeAlphaFlagBitsKHR::eOpaque, presentMode, true, nullptr);
 
 			u32 queueFamilyIndices[2] = { graphicsQueueIndex, presentQueueIndex };
 			if (graphicsQueueIndex != presentQueueIndex)
@@ -1055,13 +1060,120 @@ void VulkanContext::EndFrame(vk::CommandBuffer overlayCmdBuffer)
 	renderDone = true;
 }
 
+vk::PresentModeKHR VulkanContext::ChoosePresentMode()
+{
+	const auto modes = physicalDevice.getSurfacePresentModesKHR(GetSurface());
+	const auto supported = [&modes](vk::PresentModeKHR mode) {
+		return std::find(modes.begin(), modes.end(), mode) != modes.end();
+	};
+	if (!swapOnVSync)
+	{
+		if (supported(vk::PresentModeKHR::eImmediate))
+			return vk::PresentModeKHR::eImmediate;
+		// prefer mailbox over FIFO if immediate isn't available
+		if (supported(vk::PresentModeKHR::eMailbox))
+			return vk::PresentModeKHR::eMailbox;
+	}
+	else if (pacing::enabled())
+	{
+		// A new frame replaces one that still waits for the refresh
+		if (supported(vk::PresentModeKHR::eMailbox) && !isAMD())
+			return vk::PresentModeKHR::eMailbox;
+		if (fifoLatestReadySupported && supported(vk::PresentModeKHR::eFifoLatestReady))
+			return vk::PresentModeKHR::eFifoLatestReady;
+	}
+	// The FIFO present mode is guaranteed by the spec to be supported
+	return vk::PresentModeKHR::eFifo;
+}
+
+bool VulkanContext::waitGpu(int64_t timeoutNs)
+{
+	try {
+		return IsValid() && currentImage < drawFences.size()
+				&& device->waitForFences(*drawFences[currentImage], true, timeoutNs) == vk::Result::eSuccess;
+	} catch (const vk::SystemError&) {
+		return false;
+	}
+}
+
+#ifdef TARGET_MAC
+// Tells the frame pacing when the screen showed the last frames
+void VulkanContext::ReadScreenTimes()
+{
+	try {
+		for (const auto& past : device->getPastPresentationTimingGOOGLE(*swapChain))
+		{
+			framesOnTheWay = std::max(framesOnTheWay - 1, 0);
+			if (past.actualPresentTime != 0)
+				pacing::frameShown(past.presentID, pacing::steadyTime(past.actualPresentTime), true);
+		}
+	} catch (const vk::SystemError&) {
+	}
+}
+
+vk::Result VulkanContext::PacedPresent(bool repeat)
+{
+	ReadScreenTimes();
+	if (!repeat)
+	{
+		const bool fullscreen = (SDL_GetWindowFlags((SDL_Window *)window) & SDL_WINDOW_FULLSCREEN) != 0;
+		const int64_t now = pacing::steadyNow();
+		pacing::framePresented(presentId, now, fullscreen);
+		const int64_t next = pacing::holdNewFrame(now, fullscreen);
+		if (next > now)
+			std::this_thread::sleep_for(std::chrono::nanoseconds(next - now));
+	}
+	framesOnTheWay++;
+	const vk::PresentTimeGOOGLE presentTime(presentId++, 0);
+	const vk::PresentTimesInfoGOOGLE presentTimes(1, &presentTime);
+	vk::PresentInfoKHR presentInfo(1, &(*renderCompleteSemaphores[currentImage]), 1, &(*swapChain), &currentImage);
+	presentInfo.setPNext(&presentTimes);
+	// MoltenVK marks the whole window as changed with each present. Done on the main thread, macOS has to update the window each
+	// time, and misses more refreshes.
+	return presentThread.runFuture([&] { return presentQueue.presentKHR(presentInfo); }).get();
+}
+
+// Draws the last frame into another swapchain image
+bool VulkanContext::repeatFrame()
+{
+	if (!lastFrameView || !IsValid() || resized || rendering || renderDone || !screenTimesSupported || !swapOnVSync || gui_is_open())
+		return false;
+	ReadScreenTimes();
+	if (framesOnTheWay >= pacing::repeatLimit())
+		return false;
+	try {
+		PresentFrame(vk::Image(), lastFrameView, lastFrameExtent, lastFrameAR);
+		if (!renderDone)
+			return false;
+		renderDone = false;
+		if (PacedPresent(true) == vk::Result::eSuboptimalKHR)
+			resized = true;
+	} catch (const vk::SystemError& e) {
+		INFO_LOG(RENDERER, "vk::SystemError %s", e.what());
+		resized = true;
+		width = height = 0;
+	}
+	return true;
+}
+#else
+bool VulkanContext::repeatFrame() {
+	return false;
+}
+#endif
+
 void VulkanContext::Present() noexcept
 {
 	if (renderDone)
 	{
 		try {
 			DoSwapAutomation();
-			vk::Result res = swappyvk::present(presentQueue, vk::PresentInfoKHR(1, &(*renderCompleteSemaphores[currentImage]), 1, &(*swapChain), &currentImage));
+			vk::Result res;
+#ifdef TARGET_MAC
+			if (screenTimesSupported && swapOnVSync)
+				res = PacedPresent(false);
+			else
+#endif
+				res = swappyvk::present(presentQueue, vk::PresentInfoKHR(1, &(*renderCompleteSemaphores[currentImage]), 1, &(*swapChain), &currentImage));
 #if defined(VK_USE_PLATFORM_METAL_EXT) || defined(__APPLE__)
 			// presentKHR lists eSuboptimalKHR as a success code so it is
 			// returned rather than thrown. Treat it as a request to
@@ -1078,7 +1190,7 @@ void VulkanContext::Present() noexcept
 #endif
 #ifndef SWAPPY
 			if (lastFrameView && IsValid() && !gui_is_open()
-					&& swapOnVSync && config::DupeFrames)
+					&& swapOnVSync && config::DupeFrames && !pacing::enabled())
 			{
 				const int interval = swapInterval * gameSwapInterval;
 				for (int i = 1; i < interval && !resized; i++)
@@ -1232,6 +1344,9 @@ void VulkanContext::term()
 	lastFrameView = nullptr;
 	if (device && graphicsQueue)
 		WaitIdle();
+#ifdef TARGET_MAC
+	presentThread.stop();
+#endif
 	if (device && !drawFences.empty())
 	{
 		std::vector<vk::Fence> allFences = vk::uniqueToRaw(drawFences);
