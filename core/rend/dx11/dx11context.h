@@ -44,6 +44,9 @@ public:
 	const pD3DCompile getCompiler();
 
 	void resize() override;
+	void waitPresentReady() override;
+	void endDrawing() override;
+	bool waitGpu(int64_t timeoutNs) override;
 	void setOverlay(bool overlayOnly) { this->overlayOnly = overlayOnly; }
 	std::string getDriverName() override {
 		return adapterDesc;
@@ -87,6 +90,7 @@ private:
 	void term();
 	void handleDeviceLost();
 	bool checkTextureSupport();
+	HRESULT pacedPresent();
 
 	ComPtr<ID3D11Device> pDevice;
 	ComPtr<ID3D11DeviceContext> pDeviceContext;
@@ -96,6 +100,11 @@ private:
 	bool overlayOnly = false;
 	DX11Overlay overlay;
 	bool allowTearing = false;
+	// Frame pacing: signaled when the screen can take a new frame. Null when not in use
+	HANDLE frameLatencyWaitable = nullptr;
+	bool presentWaited = false;
+	ComPtr<ID3D11Query> frameDoneQuery;
+	bool frameDoneSet = false;
 	bool swapOnVSync = false;
 	bool frameRendered = false;
 	std::string adapterDesc;
