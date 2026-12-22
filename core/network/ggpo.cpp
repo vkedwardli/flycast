@@ -27,6 +27,7 @@
 #include "oslib/i18n.h"
 #include "net_platform.h"
 #include "hw/sh4/sh4_sched.h"
+#include "pacing/pacing.h"
 #include <algorithm>
 
 #ifdef TEST_AUTOMATION
@@ -352,7 +353,10 @@ static bool on_event(GGPOEvent *info)
 	case GGPO_EVENTCODE_TIMESYNC:
 		INFO_LOG(NETWORK, "Timesync: %d frames ahead", info->u.timesync.frames_ahead);
 		timesyncOccurred += 5;
-		std::this_thread::sleep_for(std::chrono::milliseconds(1000 / (msPerFrameAvg >= 25 ? 30 : 60)));
+		if (pacing::enabled())
+			pacing::delayVblank(1'000'000'000 / (msPerFrameAvg >= 25 ? 30 : 60));
+		else
+			std::this_thread::sleep_for(std::chrono::milliseconds(1000 / (msPerFrameAvg >= 25 ? 30 : 60)));
 		break;
 	case GGPO_EVENTCODE_CONNECTION_INTERRUPTED:
 		INFO_LOG(NETWORK, "Connection interrupted with player %d", info->u.connection_interrupted.player);

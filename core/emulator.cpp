@@ -48,6 +48,7 @@
 #include "ui/gui.h"
 #endif
 #include "oslib/i18n.h"
+#include "pacing/pacing.h"
 
 #include <algorithm>
 #include <chrono>
@@ -1049,6 +1050,7 @@ void Emulator::start()
 		getSh4Executor()->Start();
 		threadResult = std::async(std::launch::async, [this] {
 				ThreadName _("Flycast-emu");
+				pacing::EmuThread pacedThread;
 				InitAudio();
 
 				try {

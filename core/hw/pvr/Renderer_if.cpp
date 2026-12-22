@@ -13,6 +13,9 @@
 #include "hw/sh4/sh4_sched.h"
 #include "profiler/fc_profiler.h"
 #include "network/ggpo.h"
+#include "pacing/pacing.h"
+#include "pacing/precise_wait.h"
+#include "wsi/context.h"
 
 #include <cassert>
 #include <mutex>
@@ -40,6 +43,13 @@ static bool rendererEnabled = true;
 static bool presented;
 static u32 fbAddrHistory[2] { 1, 1 };
 
+// The screen gets the last frame again
+static void repeatFrame()
+{
+	GraphicsContext *context = GraphicsContext::Instance();
+	pacing::repeatDone(context != nullptr && context->repeatFrame());
+}
+
 class PvrMessageQueue
 {
 	using lock_guard = std::lock_guard<std::mutex>;
@@ -54,6 +64,7 @@ public:
 
 		MessageType type = NoMessage;
 		FramebufferInfo config;
+		int64_t wake = pacing::lastWake();
 	};
 
 	void enqueue(MessageType type, FramebufferInfo config = FramebufferInfo())
@@ -127,6 +138,23 @@ public:
 		return execute(dequeue(timeoutMs));
 	}
 
+	// Whether a message comes before that time (steady_clock, ns)
+	bool waitUntil(int64_t ns)
+	{
+		while (true)
+		{
+			{
+				const lock_guard lock(mutex);
+				if (!queue.empty())
+					return true;
+			}
+			const int64_t left = ns - pacing::steadyNow();
+			if (left <= 0)
+				return false;
+			enqueueEvent.WaitNs(left);
+		}
+	}
+
 	void reset() {
 		const lock_guard lock(mutex);
 		queue.clear();
@@ -177,13 +205,13 @@ private:
 		switch (msg.type)
 		{
 		case Render:
-			render();
+			render(msg.wake);
 			return true;
 		case RenderFramebuffer:
 			renderFramebuffer(msg.config);
 			return true;
 		case Present:
-			present();
+			present(msg.wake);
 			return true;
 		case Stop:
 		case NoMessage:
@@ -192,7 +220,7 @@ private:
 		}
 	}
 
-	void render()
+	void render(int64_t wake)
 	{
 		FC_PROFILE_SCOPE;
 
@@ -208,6 +236,8 @@ private:
 		taContext->rend.framebufferWidth = width;
 		taContext->rend.framebufferHeight = height;
 		bool renderToScreen = !taContext->rend.isRTT && !config::EmulateFramebuffer;
+		if (renderToScreen)
+			startFrame();
 #ifdef LIBRETRO
 		if (renderToScreen)
 			retro_resize_renderer(taContext->rend.framebufferWidth, taContext->rend.framebufferHeight,
@@ -244,7 +274,7 @@ private:
 		if (!renderToScreen)
 			renderEnd.Set();
 		else if (config::DelayFrameSwapping && fb_w_cur == FB_R_SOF1)
-			present();
+			present(wake);
 
 		//clear up & free data ..
 		FinishRender(taContext);
@@ -254,6 +284,7 @@ private:
 	{
 		FC_PROFILE_SCOPE;
 		renderer->processGpuCleanupOperations();
+		startFrame();
 
 #ifdef LIBRETRO
 		int w, h;
@@ -263,11 +294,21 @@ private:
 		renderer->RenderFramebuffer(config);
 	}
 
-	void present()
+	// Before a frame for the screen is drawn
+	void startFrame()
+	{
+		if (pacing::waitForRepeat())
+			repeatFrame();
+		newFrame = true;
+	}
+
+	void present(int64_t wake)
 	{
 		FC_PROFILE_SCOPE;
 
-		if (renderer->Present())
+		const bool show = pacing::showFrame(wake, newFrame);
+		newFrame = false;
+		if (show && renderer->Present())
 		{
 			presented = true;
 			if (!config::ThreadedRendering && !config::VblankPacing && !ggpo::active())
@@ -282,6 +323,7 @@ private:
 	cResetEvent enqueueEvent;
 	cResetEvent dequeueEvent;
 	std::deque<Message> queue;
+	bool newFrame = false;	// drawn since the last present
 };
 
 static PvrMessageQueue pvrQueue;
@@ -293,8 +335,22 @@ bool rend_single_frame(const bool& enabled)
 	const int timeout = SPG_CONTROL.isPAL() ? 23 : 20;
 	presented = false;
 	while (enabled && !presented)
+	{
+		if (pacing::enabled())
+		{
+			// Go back to the main loop every millisecond: it reads the controllers
+			const int64_t back = pacing::steadyNow() + 1'000'000, repeat = pacing::nextRepeat();
+			const bool repeatFirst = repeat != 0 && repeat < back;
+			if (!pvrQueue.waitUntil(repeatFirst ? repeat : back))
+			{
+				if (repeatFirst)
+					repeatFrame();
+				return false;
+			}
+		}
 		if (!pvrQueue.waitAndExecute(timeout))
 			return false;
+	}
 	return true;
 }
 
@@ -692,6 +748,8 @@ void rend_vblank()
 	}
 
 	render_called = false;
+	if (rend_is_enabled())
+		pacing::waitForVblank(ggpo::active());
 	emu.vblank();
 	swapIntervalDetector.vblank();
 }

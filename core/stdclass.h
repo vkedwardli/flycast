@@ -73,6 +73,7 @@ public :
 	void Set();		//Set state to signaled
 	void Reset();	//Set state to non signaled
 	bool Wait(u32 msec);//Wait for signal , then reset[if auto]. Returns false if timed out
+	bool WaitNs(int64_t nsec);
 	void Wait();	//Wait for signal , then reset[if auto]
 };
 
