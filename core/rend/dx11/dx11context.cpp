@@ -25,6 +25,7 @@
 #include "hw/pvr/Renderer_if.h"
 #include "emulator.h"
 #include "dx11_driver.h"
+#include "pacing/dx_present.h"
 #include "imgui_impl_dx11.h"
 #include <dxgi1_6.h>
 #ifdef TARGET_UWP
@@ -145,6 +146,12 @@ bool DX11Context::init(bool keepCurrentWindow)
 		desc.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
 		if (allowTearing)
 			desc.Flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
+		if (pacing::enabled())
+		{
+			desc.Flags |= DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
+			// One on the screen, one that waits for the refresh, and one to draw to
+			desc.BufferCount = 3;
+		}
 
 #ifdef TARGET_UWP
 		desc.Width = settings.display.width;
@@ -152,9 +159,24 @@ bool DX11Context::init(bool keepCurrentWindow)
 		hr = dxgiFactory2->CreateSwapChainForCoreWindow(pDevice, (IUnknown *)window, &desc, nullptr, &swapchain1.get());
 #else
 		hr = dxgiFactory2->CreateSwapChainForHwnd(pDevice, (HWND)window, &desc, nullptr, nullptr, &swapchain1.get());
+		if (FAILED(hr) && pacing::enabled())
+		{
+			// Windows 7 has no waitable object
+			desc.Flags &= ~DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
+			desc.BufferCount = 2;
+			hr = dxgiFactory2->CreateSwapChainForHwnd(pDevice, (HWND)window, &desc, nullptr, nullptr, &swapchain1.get());
+		}
 #endif
 		if (SUCCEEDED(hr))
 			swapchain1.as(swapchain);
+		ComPtr<IDXGISwapChain2> swapchain2;
+		if (SUCCEEDED(hr) && (desc.Flags & DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT)
+				&& SUCCEEDED(swapchain1.as(swapchain2)))
+		{
+			swapchain2->SetMaximumFrameLatency(1);
+			frameLatencyWaitable = swapchain2->GetFrameLatencyWaitableObject();
+			presentWaited = false;
+		}
 	}
 	else
 	{
@@ -216,6 +238,11 @@ void DX11Context::term()
 	shaders.term();
 	imguiDriver.reset();
 	renderTargetView.reset();
+	frameDoneQuery.reset();
+	frameDoneSet = false;
+	if (frameLatencyWaitable != nullptr)
+		CloseHandle(frameLatencyWaitable);
+	frameLatencyWaitable = nullptr;
 	swapchain1.reset();
 	swapchain.reset();
 	if (pDeviceContext)
@@ -234,9 +261,15 @@ void DX11Context::Present()
 		return;
 	frameRendered = false;
 	bool swapOnVSync = !settings.input.fastForwardMode && config::VSync;
+	// One wait for each present, also in the menus
+	waitPresentReady();
+	presentWaited = false;
 	HRESULT hr;
 	if (!swapchain) {
 		hr = DXGI_ERROR_DEVICE_RESET;
+	}
+	else if (swapOnVSync && pacing::enabled()) {
+		hr = pacedPresent();
 	}
 	else if (swapOnVSync) {
 		int swapInterval = std::clamp((int)(settings.display.refreshRate / 60.f * gameSwapInterval), 1, 4);
@@ -252,6 +285,48 @@ void DX11Context::Present()
 	else if (hr != DXGI_ERROR_WAS_STILL_DRAWING && FAILED(hr)) {
 		WARN_LOG(RENDERER, "Present failed %x", hr);
 	}
+}
+
+HRESULT DX11Context::pacedPresent()
+{
+	const int64_t now = pacing::steadyNow();
+	// 0: a new frame replaces one that still waits for the refresh
+	const HRESULT hr = swapchain->Present(frameLatencyWaitable != nullptr ? 0 : 1, 0);
+	if (SUCCEEDED(hr) && hr != DXGI_STATUS_OCCLUDED)
+		pacing::dx11Presented(swapchain, (HWND)window, now);
+	return hr;
+}
+
+void DX11Context::waitPresentReady()
+{
+	if (frameLatencyWaitable == nullptr || presentWaited)
+		return;
+	WaitForSingleObjectEx(frameLatencyWaitable, 100, TRUE);
+	presentWaited = true;
+}
+
+void DX11Context::endDrawing()
+{
+	const D3D11_QUERY_DESC desc { D3D11_QUERY_EVENT, 0 };
+	frameDoneSet = frameDoneQuery || SUCCEEDED(pDevice->CreateQuery(&desc, &frameDoneQuery.get()));
+	if (frameDoneSet)
+		pDeviceContext->End(frameDoneQuery);
+}
+
+bool DX11Context::waitGpu(int64_t timeoutNs)
+{
+	if (!frameDoneSet)
+		return false;
+	frameDoneSet = false;
+	const int64_t until = pacing::steadyNow() + timeoutNs;
+	// The first try sends the drawing to the GPU, if that hasn't happened yet
+	HRESULT hr = pDeviceContext->GetData(frameDoneQuery, nullptr, 0, 0);
+	while (hr == S_FALSE && pacing::steadyNow() < until)
+	{
+		pacing::shortSleep();
+		hr = pDeviceContext->GetData(frameDoneQuery, nullptr, 0, D3D11_ASYNC_GETDATA_DONOTFLUSH);
+	}
+	return hr == S_OK;
 }
 
 void DX11Context::EndImGuiFrame()
@@ -286,7 +361,8 @@ void DX11Context::resize()
 #ifdef TARGET_UWP
 		HRESULT hr = swapchain->ResizeBuffers(2, settings.display.width, settings.display.height, DXGI_FORMAT_R8G8B8A8_UNORM, allowTearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0);
 #else
-		HRESULT hr = swapchain->ResizeBuffers(0, 0, 0, DXGI_FORMAT_UNKNOWN, DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH | (allowTearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0));
+		HRESULT hr = swapchain->ResizeBuffers(0, 0, 0, DXGI_FORMAT_UNKNOWN, DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH | (allowTearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0)
+				| (frameLatencyWaitable != nullptr ? DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT : 0));
 		if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET)
 		{
 			handleDeviceLost();
