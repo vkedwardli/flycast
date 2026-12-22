@@ -91,7 +91,7 @@ Option<int> VmuSecondaryScreenScaling("rend.VmuSecondaryScreenScaling", 0);
 #endif
 Option<bool> Rotate90("rend.Rotate90");
 Option<bool> PerStripSorting("rend.PerStripSorting");
-#ifdef __APPLE__
+#if defined(__APPLE__) || (defined(_WIN32) && !defined(TARGET_UWP))
 Option<bool> DelayFrameSwapping("rend.DelayFrameSwapping", false);
 #else
 Option<bool> DelayFrameSwapping("rend.DelayFrameSwapping", true);
@@ -155,6 +155,16 @@ Option<bool> EmulateFramebuffer("rend.EmulateFramebuffer", false);
 Option<bool> FixUpscaleBleedingEdge("rend.FixUpscaleBleedingEdge", true);
 Option<bool> CustomGpuDriver("rend.CustomGpuDriver", false);
 Option<bool> FramePacing("rend.FramePacing", true);
+
+// Frame pacing
+
+Option<bool> NewFramePacing("Enabled", true, "pacing");
+Option<bool> RefreshLock("RefreshLock", true, "pacing");
+Option<bool> CompositorDot("CompositorDot", true, "pacing");
+Option<bool> SteadyProMotion("SteadyProMotion", true, "pacing");
+Option<bool, false> NvidiaProfile("NvidiaProfile", true, "pacing");
+Option<int, false> NvidiaGSync("NvidiaGSync", 0, "pacing");
+Option<bool, false> NvidiaMaxPerformance("NvidiaMaxPerformance", true, "pacing");
 
 CustomTexturePreloadMode customTexturePreloadMode()
 {

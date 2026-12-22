@@ -506,6 +506,16 @@ extern Option<bool> EmulateFramebuffer;
 extern Option<bool> FixUpscaleBleedingEdge;
 extern Option<bool> CustomGpuDriver;
 extern Option<bool> FramePacing;
+
+// Frame pacing (core/pacing)
+
+extern Option<bool> NewFramePacing;		// an exact clock starts every frame, instead of the sound
+extern Option<bool> RefreshLock;		// fit the game's speed to the screen
+extern Option<bool> CompositorDot;		// Windows, window mode: keep the desktop compositor on time
+extern Option<bool> SteadyProMotion;	// macOS: keep a ProMotion screen at 120 Hz
+extern Option<bool, false> NvidiaProfile;	// Windows: set up the NVIDIA driver with the next two
+extern Option<int, false> NvidiaGSync;		// 0: automatic, 1: always, 2: off
+extern Option<bool, false> NvidiaMaxPerformance;
 #ifdef VIDEO_ROUTING
 extern Option<bool, false> VideoRouting;
 extern Option<bool, false> VideoRoutingScale;
