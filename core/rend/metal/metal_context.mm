@@ -59,8 +59,9 @@ void MetalContext::CreateSwapChain()
 	}
 	SetWindowSize((u32)size.width, (u32)size.height);
 	resized = false;
+	presenter.reset();
 
-	if (swapOnVSync && config::DupeFrames && settings.display.refreshRate > 60.f)
+	if (swapOnVSync && config::DupeFrames && settings.display.refreshRate > 60.f && !pacing::enabled())
 		swapInterval = settings.display.refreshRate / 60.f;
 	else
 		swapInterval = 1;
@@ -242,7 +243,11 @@ void MetalContext::EndFrame()
 	if (currentDrawable != nil)
 	{
 		RenderVideoRouting();
-		[commandBuffers[currentImage] presentDrawable:currentDrawable];
+		bool fullscreen = false;
+#ifdef USE_SDL
+		fullscreen = (SDL_GetWindowFlags((SDL_Window *)window) & SDL_WINDOW_FULLSCREEN) != 0;
+#endif
+		presenter.present(commandBuffers[currentImage], currentDrawable, fullscreen);
 	}
 
 	// nil when no drawable was available
@@ -255,11 +260,16 @@ void MetalContext::EndFrame()
 	}
 	// Don't wait for completion. Triple buffering (currentImage % 3) keeps in-flight frames apart.
 	[commandBuffers[currentImage] commit];
+	presenter.committed(commandBuffers[currentImage]);
 	commandBuffers[currentImage] = nil;
 
 	verify(rendering);
 	rendering = false;
 	renderDone = true;
+}
+
+bool MetalContext::repeatFrame() {
+	return IsValid() && !resized && !rendering && presenter.repeat(layer, presentQueue);
 }
 
 void MetalContext::Present()
