@@ -17,6 +17,8 @@
     along with Flycast.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "gui.h"
+#include "measure.h"
+#include "pacing/precise_wait.h"
 #include "rend/osd.h"
 #include "cfg/cfg.h"
 #include "imgui.h"
@@ -415,6 +417,25 @@ static bool gui_resume_game()
 	}
 	gui_setState(GuiState::Closed);
 	return true;
+}
+
+// Test: GDXSV_TEST_SETTINGS_AT=<s> pauses the game after that time and opens the Frame Pacing tab, for a screenshot. Also works
+// with no game. GDXSV_TEST_POINT=<x>,<y> puts ImGui's mouse there, in parts of the window's size
+int measureTabFrames;
+void measure_open_tab()
+{
+	static const char *at = std::getenv("GDXSV_TEST_SETTINGS_AT");
+	static int64_t start;
+	if (at == nullptr || measureTabFrames != 0 || (gui_state != GuiState::Closed && gui_state != GuiState::Main))
+		return;
+	if (start == 0)
+		start = pacing::steadyNow();
+	if (pacing::steadyNow() - start < std::atoll(at) * 1'000'000'000)
+		return;
+	measureTabFrames = 1;
+	if (gui_state == GuiState::Closed)
+		emu.stop();
+	gui_setState(GuiState::Settings);
 }
 
 void gui_open_settings()
@@ -1378,6 +1399,10 @@ void gui_display_ui()
 	}
 
 	gui_newFrame();
+	static const char *point = std::getenv("GDXSV_TEST_POINT");
+	float px, py;
+	if (point != nullptr && measureTabFrames > 0 && sscanf(point, "%f,%f", &px, &py) == 2)
+		ImGui::GetIO().AddMousePosEvent(px * ImGui::GetIO().DisplaySize.x, py * ImGui::GetIO().DisplaySize.y);
 	ImGui::NewFrame();
 	error_msg_shown = false;
 	bool gui_open = gui_is_open();
@@ -1500,6 +1525,7 @@ void gui_draw_osd()
 	if (!settings.raHardcoreMode)
 		lua::overlay();
 	vgamepad::draw();
+	measure_draw_osd();
     ImGui::Render();
 }
 

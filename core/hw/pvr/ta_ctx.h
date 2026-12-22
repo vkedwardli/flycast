@@ -316,6 +316,7 @@ struct TA_context
 	rend_context rend;
 
 	TA_context *nextContext = nullptr;
+	u32 perfFrameId = 0; // measure: the frame id in the perf trace, 0 for none
 	/*
 		Dreamcast games use up to 20k vtx, 30k idx, 1k (in total) parameters.
 		at 30 fps, thats 600kvtx (900 stripped)

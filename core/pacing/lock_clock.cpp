@@ -22,6 +22,7 @@
 
 #if defined(USE_FRAME_PACING) && defined(_WIN32)
 #include "log/Log.h"
+#include "ui/measure.h"
 
 #include <bitset>
 #include <cstdlib>
@@ -88,6 +89,7 @@ static bool checkVariableRate(int64_t ns, int64_t refresh)
 	constexpr int Group = 17;
 	static int64_t times[Group];
 	static int count, others;
+	MEASURE_TRACE("vb", ns);
 	if (count > 0 && ns - times[count - 1] > 200'000'000)
 		// the clock was off
 		count = others = 0;
@@ -113,6 +115,7 @@ static bool checkVariableRate(int64_t ns, int64_t refresh)
 	{
 		others = 0;
 		variable = !was;
+		MEASURE_TRACE("vrate", !was);
 		INFO_LOG(RENDERER, "Frame pacing: the screen's rate is %s", was ? "steady" : "variable");
 	}
 	return was && !other;
@@ -289,6 +292,9 @@ void gpuDone(int64_t ns, bool done, bool inLine)
 	if (clock == 0 || refresh == 0)
 		return;
 	const int stuck = line.stuck(presentTime, ns, done, clock, refresh);
+	MEASURE_TRACE("gpu", (ns - presentTime) / 1000);
+	if (stuck > 0)
+		MEASURE_TRACE("stuck", inLine ? stuck : -stuck);
 	if (stuck > 0 && inLine)
 		lock.drain = stuck;
 	frameTimes.add(frameWork, line.drawTime, lock.grid);
@@ -345,6 +351,7 @@ void lockBeforePresent(int64_t ns)
 		l += move;
 	left += move;
 	lock.setPhase(phase + std::clamp((left - aim) * 0.05, -250'000.0, 250'000.0));
+	MEASURE_TRACE("clock", (long long)((left - aim) / 1000));
 }
 
 void framePresented(u32 id, int64_t ns, bool fullscreen) {

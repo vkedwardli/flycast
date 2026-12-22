@@ -15,6 +15,7 @@ if(NOT LIBRETRO)
             gui_util.cpp
             gui_util.h
             mainui.cpp
+            measure.cpp
             mainui.h
             settings.cpp
             settings.h

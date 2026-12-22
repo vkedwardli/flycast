@@ -4,6 +4,7 @@
 #include "audiostream.h"
 #include "cfg/option.h"
 #include "stdclass.h"
+#include "ui/measure.h"
 
 #include <algorithm>
 #include <atomic>
@@ -34,6 +35,8 @@ class SDLAudioBackend : AudioBackend
 		unsigned oslen = len / sizeof(uint32_t);
 		unsigned islen = backend->needs_resampling ? std::ceil(oslen / backend->audioCvt.len_ratio) : oslen;
 
+		// What the device found. Negative: too little, it plays silence
+		MEASURE_TRACE("audiocb", backend->sample_count < islen ? -1 - (long long)backend->sample_count : backend->sample_count);
 		if (backend->sample_count < islen)
 		{
 			// No data, just output a bit of silence for the underrun

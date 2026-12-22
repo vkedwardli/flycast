@@ -24,7 +24,9 @@
 #if defined(USE_FRAME_PACING) && defined(__APPLE__)
 #include "cfg/option.h"
 #include "log/Log.h"
+#include "ui/measure.h"
 
+#include <cstdlib>
 #include <mutex>
 #include <thread>
 #include <time.h>
@@ -97,6 +99,7 @@ void frameStarted(int64_t wake, bool newFrame) {
 void framePresented(u32 id, int64_t ns, bool fullscreen)
 {
 	const std::lock_guard<std::mutex> _(mutex);
+	measure_present_number(id);
 	presents[id % std::size(presents)] = { id, ns, fullscreen,
 			frameWake > 0 && ns > frameWake + repeatWait ? ns - frameWake - repeatWait : 0, repeatWait };
 }
@@ -109,6 +112,9 @@ static bool repeatsWanted() {
 // at the second refresh from there. On an M2 Max, frames started to miss it from 4.5 ms on in windows and 7 ms on in full
 // screen, so both have 2.5 ms to spare.
 static double handOverTime(bool fullscreen) {
+	static const double test = std::getenv("GDXSV_TEST_HAND_US") != nullptr ? std::atof(std::getenv("GDXSV_TEST_HAND_US")) * 1000 : 0;
+	if (test != 0)
+		return test;
 	return fullscreen ? 4'500'000 : 2'000'000;
 }
 
@@ -273,6 +279,8 @@ void frameShown(u32 id, int64_t shownNs, bool exact)
 	static SlowFrames slow;
 
 	const std::lock_guard<std::mutex> _(mutex);
+	if (measure_trace_on)
+		measure_trace("pshown", shownNs, (int)id);
 	const int64_t refresh = lock.refresh, grid = lock.grid, phase = lock.phase;
 	if (shownNs <= 0 || (refresh > 0 && !onGrid(shownNs, refresh)))
 		return;
@@ -336,11 +344,14 @@ void frameShown(u32 id, int64_t shownNs, bool exact)
 		const double sooner = latency - wait > refresh * 2.5 ? 0 : std::clamp(slow.extra - 2'000'000, 0.0, 4'000'000.0);
 		repeatsSooner = (int64_t)sooner;
 		slowWork = slow.median > 0 ? (int64_t)(slow.median + sooner) : 0;
+		MEASURE_TRACE("plock", (long long)(wrap(latency + handOverTime(p.fullscreen) - wait, (double)grid) / 1000));
+		MEASURE_TRACE("planned", (long long)(planned / 1000));
 		// Usually 1. 2 when macOS shows all frames of a window a refresh later. After a skipped refresh it's one more for a moment,
 		// so take the lowest of the last ones.
 		static int lines[8];
 		static int next;
 		lines[next++ % std::size(lines)] = (int)std::lround((latency + handOverTime(p.fullscreen) - wait) / refresh) - 1;
+		MEASURE_TRACE("line", lines[(next - 1) % std::size(lines)]);
 		usualLine = std::clamp(*std::min_element(std::begin(lines), std::end(lines)), 1, 2);
 		steer(wrap(latency + handOverTime(p.fullscreen) - wait, (double)grid));
 		return;
@@ -371,6 +382,7 @@ void frameShown(u32 id, int64_t shownNs, bool exact)
 		}
 		// This one missed its refresh
 		edge = median3(recent);
+		MEASURE_TRACE("edge", (long long)(edge / 1000));
 		if (soonest >= 0 && edge > soonest + refresh / 2.0 && refresh >= lock.game * 3 / 4)
 		{
 			// Frames waited in line during the search: let the screen show one and search again. After 5 times it must be
@@ -417,6 +429,7 @@ void frameShown(u32 id, int64_t shownNs, bool exact)
 	}
 	lastLatency = latency;
 	lastOnAim = onAim;
+	MEASURE_TRACE("plock", (long long)((spare - aim) / 1000));
 	steer(spare - aim);
 }
 
@@ -529,6 +542,7 @@ int64_t holdNewFrame(int64_t readyNs, bool fullscreen)
 	repeats.step = 1 + late;
 	const int usualGap = (int)middle(repeats.gaps, repeats.gapCount);
 	repeats.expected = usualGap != 0 ? std::max(usualGap + lock.slip, 1) : 0;
+	MEASURE_TRACE("rhold", (long long)((first - readyNs) / 1000));
 	return paced && first > readyNs ? first : 0;
 }
 
@@ -558,6 +572,7 @@ int64_t nextRepeat()
 }
 
 void repeatDone(bool sent) {
+	MEASURE_TRACE("resend", sent ? repeats.step : -repeats.step);
 	repeats.step++;
 	follow.step++;
 }
@@ -576,6 +591,7 @@ bool waitForRepeat()
 	if (due > now)
 		std::this_thread::sleep_for(std::chrono::nanoseconds(due - now));
 	repeatWait = std::max<int64_t>(due - now, 0);
+	MEASURE_TRACE("rfirst", (long long)(repeatWait / 1000));
 	return true;
 }
 
@@ -583,6 +599,9 @@ bool waitForRepeat()
 // after it isn't late. That repeat would also need a third picture of the window. macOS releases that one after 2 s without
 // use, and doing so makes it skip a refresh again.
 int repeatLimit() {
+	static const bool old = std::getenv("GDXSV_TEST_OLDLIMIT") != nullptr;
+	if (old)
+		return repeats.expected != 0 && repeats.step + 1 < repeats.expected ? 3 : 2;
 	return repeats.expected != 0 && repeats.step + 1 < repeats.expected ? usualLine + 1 : 2;
 }
 

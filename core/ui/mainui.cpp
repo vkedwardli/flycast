@@ -33,6 +33,7 @@
 #include "oslib/i18n.h"
 #include "gui_util.h"
 #include "pacing/pacing.h"
+#include "measure.h"
 
 #include <chrono>
 #include <thread>
@@ -64,6 +65,9 @@ bool mainui_rend_frame()
 	os_DoEvents();
 	os_UpdateInputState();
 	uiRunner.execTasks();
+	static const bool polls = std::getenv("GDXSV_TEST_NOPOLL") == nullptr;
+	if (polls)
+		MEASURE_TRACE("poll", 0);
 #ifdef USE_SDL
 	// Not when quitting: the load would race with shutdown
 	if (mainui_enabled)
@@ -126,6 +130,7 @@ void mainui_loop(bool forceStart)
 	ThreadName _("Flycast-rend");
 	if (forceStart)
 		mainui_enabled = true;
+	measure_init();
 	mainui_init();
 	RenderType currentRenderer = config::RendererType;
 
@@ -133,8 +138,13 @@ void mainui_loop(bool forceStart)
 	{
 		fc_profiler::startThread("main");
 
+		measure_open_tab();
+		measure_switches();
 		if (mainui_rend_frame() && imguiDriver != nullptr)
 		{
+			const bool measured = !gui_is_open();
+			if (measured)
+				measure_present_begin();
 			try {
 				pacing::beforePresent();
 				imguiDriver->present();
@@ -142,6 +152,8 @@ void mainui_loop(bool forceStart)
 			} catch (const FlycastException& e) {
 				forceReinit = true;
 			}
+			if (measured)
+				measure_presented();
 		}
 		if (imguiDriver == nullptr || pacing::update())
 			forceReinit = true;

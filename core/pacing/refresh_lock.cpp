@@ -21,6 +21,7 @@
 #ifdef USE_FRAME_PACING
 #include "cfg/option.h"
 #include "log/Log.h"
+#include "ui/measure.h"
 
 #include <algorithm>
 
@@ -98,6 +99,7 @@ static int64_t lockedNext(int64_t due, int64_t period, bool netplay)
 		INFO_LOG(RENDERER, "Refresh lock on: %d vblanks per %d refreshes of %.3f ms", vblanks, refreshes, refresh / 1e6);
 	}
 	const double off = wrap((double)(next - vsync - lock.phase), (double)grid);
+	MEASURE_TRACE("lock", (long long)(off / 1000));
 	return next - (int64_t)std::clamp(off * 0.1, -250000.0, 250000.0);
 }
 
@@ -108,6 +110,8 @@ int64_t lockNext(int64_t due, int64_t period, bool netplay)
 	lock.slip = 0;
 	int64_t next = lockedNext(due, period, netplay);
 	const int stuck = lock.drain.exchange(0);
+	if (stuck > 0)
+		MEASURE_TRACE("ldrain", stuck);
 	static int64_t ahead;	// netplay: how far the lock is ahead of the game's own speed
 	if (!netplay)
 	{

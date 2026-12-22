@@ -1,0 +1,35 @@
+// Test only: measuring hooks for the frame pacing benchmark, all off unless their environment variable is set.
+// The names match the gdxsv test builds, so the same rigs drive both.
+// GDXSV_PERF_TRACE=<csv>: event rows qpc,tid,frame,event,arg (the first row "freq" gives ticks per second;
+//   Windows: QueryPerformanceCounter, the clock PresentMon reports in).
+// GDXSV_TEST_FRAME_MARKER=<px>: the drawn frame's id at the top left, for a screen capture to read.
+// GDXSV_TEST_JOYSTICK=<script>: an SDL virtual pad playing "<vblank> b|a|h <index> <value>" lines.
+#pragma once
+#include "types.h"
+
+extern bool measure_trace_on;
+void measure_trace(const char *event, long long arg, int frame = -1);
+#define MEASURE_TRACE(event, arg) do { if (measure_trace_on) measure_trace((event), (arg)); } while (0)
+
+void measure_init();
+// The emulation thread: a frame for the screen ended; returns its id
+u32 measure_end_frame();
+void measure_frame_queued(u32 id);
+// The render thread: the frame it draws now
+void measure_frame_drawn(u32 id);
+void measure_vblank();
+void measure_vblank_waited();
+void measure_present_begin();
+void measure_presented();
+// The number the renderer gave the frame it presents. "pnum" rows: frame: that number, arg: the time of its present_b row.
+// "pshown" rows: frame: the number, arg: when the screen showed it.
+void measure_present_number(u32 number);
+// In an ImGui frame: the frame marker
+void measure_draw_osd();
+// The main loop, to open the settings by itself
+void measure_open_tab();
+void measure_switches();
+// After SDL's joystick init
+void measure_attach_joystick();
+// GDXSV_TEST_X=<bits>: which experiments are on
+bool measure_x(int bit);

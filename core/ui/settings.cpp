@@ -199,8 +199,10 @@ static void gui_debug_tab()
 }
 #endif
 
+extern int measureTabFrames;
 static bool beginTabItem(const char *icon, const char *label) {
-	return ImGui::BeginTabItem((std::string(icon) + " " + label).c_str());
+	const bool select = icon == std::string(ICON_FA_STOPWATCH) && measureTabFrames > 0 && measureTabFrames++ < 10;
+	return ImGui::BeginTabItem((std::string(icon) + " " + label).c_str(), nullptr, select ? ImGuiTabItemFlags_SetSelected : 0);
 }
 
 void gui_display_settings()

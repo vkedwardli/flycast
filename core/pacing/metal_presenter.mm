@@ -18,6 +18,7 @@
 */
 #include "metal_presenter.h"
 #include "precise_wait.h"
+#include "ui/measure.h"
 
 #include <thread>
 
@@ -50,6 +51,14 @@ void MetalPresenter::present(id<MTLCommandBuffer> buffer, id<CAMetalDrawable> dr
 		[drawable addPresentedHandler:^(id<MTLDrawable> shown) {
 			if (shown.presentedTime > 0)
 				frameShown(number, steadyTime((int64_t)(shown.presentedTime * 1e9)), true);
+		}];
+	}
+	if (measure_trace_on)
+	{
+		const int n = (int)count - 1;
+		[buffer addCompletedHandler:^(id<MTLCommandBuffer> done) {
+			measure_trace("gpustart", steadyTime((int64_t)(done.GPUStartTime * 1e9)), n);
+			measure_trace("gpuend", steadyTime((int64_t)(done.GPUEndTime * 1e9)), n);
 		}];
 	}
 	countOnTheWay(drawable);
@@ -93,6 +102,17 @@ bool MetalPresenter::repeat(CAMetalLayer *layer, id<MTLCommandQueue> queue)
 		[blit copyFromTexture:from toTexture:to];
 		[blit endEncoding];
 		countOnTheWay(drawable);
+		if (measure_trace_on)
+		{
+			[buffer addCompletedHandler:^(id<MTLCommandBuffer> done) {
+				measure_trace("rgpustart", steadyTime((int64_t)(done.GPUStartTime * 1e9)));
+				measure_trace("rgpuend", steadyTime((int64_t)(done.GPUEndTime * 1e9)));
+			}];
+			if (@available(macOS 10.15.4, *))
+				[drawable addPresentedHandler:^(id<MTLDrawable> shown) {
+					measure_trace("rshown", shown.presentedTime > 0 ? steadyTime((int64_t)(shown.presentedTime * 1e9)) : 0);
+				}];
+		}
 		[buffer presentDrawable:drawable];
 		[buffer commit];
 		last = drawable;

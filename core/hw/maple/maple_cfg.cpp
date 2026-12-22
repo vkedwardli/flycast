@@ -1,3 +1,4 @@
+#include "ui/measure.h"
 #include "maple_cfg.h"
 #include "maple_helper.h"
 #include "maple_if.h"
@@ -81,6 +82,8 @@ void MapleConfigMap::GetInput(PlainJoystickState* pjs)
 	if (settings.platform.isConsole())
 	{
 		pjs->kcode = inputState.kcode;
+		if (playerNum() == 0)
+			MEASURE_TRACE("maple", inputState.kcode);
 		pjs->joy[PJAI_X1] = GetBtFromSgn(inputState.fullAxes[PJAI_X1]);
 		pjs->joy[PJAI_Y1] = GetBtFromSgn(inputState.fullAxes[PJAI_Y1]);
 		pjs->joy[PJAI_X2] = GetBtFromSgn(inputState.fullAxes[PJAI_X2]);

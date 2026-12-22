@@ -2,6 +2,7 @@
 #include "types.h"
 #include "cfg/cfg.h"
 #include "sdl/sdl.h"
+#include "ui/measure.h"
 #ifdef _WIN32
 #include <SDL_syswm.h>
 #endif
@@ -37,6 +38,7 @@
 #include "dreamlink.h"
 #include "oslib/i18n.h"
 #include "pacing/pacing.h"
+#include "pacing/precise_wait.h"
 #include <unordered_map>
 #include <algorithm>
 #include <cmath>
@@ -258,6 +260,7 @@ void input_sdl_init()
 	EventManager::listen(Event::Resume, emuEventCallback);
 
 	checkRawInput();
+	measure_attach_joystick();
 
 #if defined(__SWITCH__) || defined(__OpenBSD__)
     // when railed, both joycons are mapped to joystick #0,
@@ -915,7 +918,9 @@ bool sdl_recreate_window(u32 flags)
 	flags |= SDL_WINDOW_FULLSCREEN;
 #endif
 
+	const int64_t measureStart = pacing::steadyNow();
 	pacing::beforeWindow(windowPos.x, windowPos.y);
+	NOTICE_LOG(RENDERER, "measure: before the window %.1f ms", (pacing::steadyNow() - measureStart) / 1e6);
 	window = SDL_CreateWindow("Flycast", windowPos.x, windowPos.y,
 			windowPos.w * hdpiScaling, windowPos.h * hdpiScaling, flags);
 	if (window == nullptr)

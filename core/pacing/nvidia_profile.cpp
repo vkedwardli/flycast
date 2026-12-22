@@ -28,6 +28,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <cwctype>
 #include <memory>
 #include <mutex>
@@ -363,7 +364,8 @@ bool restartNeeded() {
 }
 
 bool refused() {
-	return notSaved;
+	static const bool test = std::getenv("GDXSV_TEST_REFUSED") != nullptr;
+	return notSaved || test;
 }
 
 void update(bool wait)

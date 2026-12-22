@@ -28,6 +28,7 @@
 #endif
 #include "cfg/option.h"
 #include "hw/sh4/sh4_sched.h"
+#include "ui/measure.h"
 #include "ui/gui.h"
 #include "log/Log.h"
 #include "oslib/i18n.h"
@@ -146,7 +147,9 @@ void waitForVblank(bool netplay)
 	// More than a vblank behind, after a load or a stall: start over. To catch up would show the next frames too fast.
 	if (now - next > period)
 		next = lockRestart(now);
+	MEASURE_TRACE("wake", (next - now) / 1000);
 	preciseWait(next);
+	MEASURE_TRACE("late", (steadyNow() - next) / 1000);
 	due = next;
 	wake = next;
 }

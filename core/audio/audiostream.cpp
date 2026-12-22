@@ -2,6 +2,7 @@
 #include "cfg/option.h"
 #include "emulator.h"
 #include "pacing/pacing.h"
+#include "ui/measure.h"
 
 #include <cmath>
 #include <cstring>
@@ -250,6 +251,14 @@ static void playFrame(SoundFrame frame)
 	{
 		if (currentBackend != nullptr)
 		{
+			u32 queued, capacity;
+			if (measure_trace_on && currentBackend->getQueueLevel(queued, capacity))
+			{
+				static u32 known;
+				if (known != capacity)
+					MEASURE_TRACE("audiocap", known = capacity);
+				MEASURE_TRACE("audio", queued + SAMPLE_COUNT);
+			}
 			if (pacing::enabled())
 				pushPaced();
 			else

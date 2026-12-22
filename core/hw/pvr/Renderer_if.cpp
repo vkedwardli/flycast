@@ -16,8 +16,10 @@
 #include "pacing/pacing.h"
 #include "pacing/precise_wait.h"
 #include "wsi/context.h"
+#include "ui/measure.h"
 
 #include <cassert>
+#include <cstdlib>
 #include <mutex>
 #include <deque>
 
@@ -49,6 +51,28 @@ static void repeatFrame()
 {
 	GraphicsContext *context = GraphicsContext::Instance();
 	pacing::repeatDone(context != nullptr && context->repeatFrame());
+}
+
+// Test: GDXSV_TEST_VGRID=<path> writes a line per frame drawn for the screen: its perf trace id, then how many of its
+// vertices fall in each cell of an 8x8 grid over the 640x480 screen, 4 hex digits each. It shows when the picture
+// changes without a screen capture.
+static void vgridWrite(u32 id, const rend_context& rend)
+{
+	static FILE *f = [] {
+		const char *path = std::getenv("GDXSV_TEST_VGRID");
+		return path != nullptr && *path != '\0' ? fopen(path, "w") : nullptr;
+	}();
+	if (f == nullptr || id == 0)
+		return;
+	u32 cells[64]{};
+	for (const Vertex& v : rend.verts)
+		if (v.x >= 0.f && v.x < 640.f && v.y >= 0.f && v.y < 480.f)
+			cells[(int)(v.y / 60.f) * 8 + (int)(v.x / 80.f)]++;
+	fprintf(f, "%u,", id);
+	for (u32 c : cells)
+		fprintf(f, "%04x", std::min<u32>(c, 0xffff));
+	fputc('\n', f);
+	fflush(f);
 }
 
 class PvrMessageQueue
@@ -231,6 +255,9 @@ private:
 		TA_context *taContext = DequeueRender();
 		if (taContext == nullptr)
 			return;
+		if (!taContext->rend.isRTT)
+			measure_frame_drawn(taContext->perfFrameId);
+		MEASURE_TRACE("draw", 1);
 		renderer->processGpuCleanupOperations();
 
 		// tile clipping is used to calculate framebuffer size in RTT below
@@ -257,8 +284,11 @@ private:
 				FinishRender(taContext);
 				throw;
 			}
+			if (!taContext->rend.isRTT)
+				vgridWrite(taContext->perfFrameId, taContext->rend);
 		}
 
+		MEASURE_TRACE("draw", 2);
 		if (renderToScreen)
 			// If rendering to texture or in full framebuffer emulation, continue locking until the frame is rendered
 			renderEnd.Set();
@@ -275,6 +305,7 @@ private:
 			}
 		}
 
+		MEASURE_TRACE("draw", 3);
 		if (!renderToScreen)
 			renderEnd.Set();
 		else if (config::DelayFrameSwapping && fb_w_cur == FB_R_SOF1)
@@ -314,6 +345,7 @@ private:
 		newFrame = false;
 		if (show && renderer->Present())
 		{
+			MEASURE_TRACE("draw", 4);
 			presented = true;
 			if (!config::ThreadedRendering && !config::VblankPacing && !ggpo::active())
 				emu.getSh4Executor()->Stop();
@@ -352,7 +384,8 @@ bool rend_single_frame(const bool& enabled)
 		if (pacing::enabled())
 		{
 			// Go back to the main loop every millisecond: it reads the controllers
-			const int64_t back = pacing::steadyNow() + 1'000'000, repeat = pacing::nextRepeat();
+			static const int64_t every = std::getenv("GDXSV_TEST_LOOP_US") != nullptr ? std::atoll(std::getenv("GDXSV_TEST_LOOP_US")) * 1000 : 1'000'000;
+			const int64_t back = pacing::steadyNow() + every, repeat = pacing::nextRepeat();
 			const bool repeatFirst = repeat != 0 && repeat < back;
 			if (!pvrQueue.waitUntil(repeatFirst ? repeat : back))
 			{
@@ -676,6 +709,7 @@ void rend_start_render()
 
 	if (ctx == nullptr)
 		return;
+	ctx->perfFrameId = 0;
 
 	FillBGP(ctx);
 
@@ -706,6 +740,7 @@ void rend_start_render()
 		else {
 			ctx->rend.clearFramebuffer = false;
 		}
+		ctx->perfFrameId = measure_end_frame();
 		ggpo::endOfFrame();
 		swapIntervalDetector.render();
 		if (!config::EmulateFramebuffer)
@@ -714,8 +749,11 @@ void rend_start_render()
 			ctx->rend.swapInterval = 1;
 	}
 
+	const u32 perfFrameId = ctx->perfFrameId; // the render thread may take ctx once queued
 	if (QueueRender(ctx))
 	{
+		if (perfFrameId != 0)
+			measure_frame_queued(perfFrameId);
 		palette_update();
 		pend_rend = true;
 		pvrQueue.enqueue(PvrMessageQueue::Render);
@@ -761,8 +799,10 @@ void rend_vblank()
 	}
 
 	render_called = false;
+	measure_vblank();
 	if (rend_is_enabled())
 		pacing::waitForVblank(ggpo::active());
+	measure_vblank_waited();
 	emu.vblank();
 	swapIntervalDetector.vblank();
 	if (config::VblankPacing && config::ThreadedRendering)

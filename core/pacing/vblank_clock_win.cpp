@@ -31,6 +31,7 @@
 #include "oslib/i18n.h"
 #include "oslib/oslib.h"
 #include "stdclass.h"
+#include "ui/measure.h"
 #include "windows/comptr.h"
 
 #include <dwmapi.h>
@@ -385,7 +386,11 @@ static void clockThread()
 				dot.show(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST));
 			else
 				dot.hide();
-			setPath(dot.shown() ? Path::Dot : drawnWithDesktop(hwnd) ? Path::Desktop : Path::Direct);
+			const Path p = dot.shown() ? Path::Dot : drawnWithDesktop(hwnd) ? Path::Desktop : Path::Direct;
+			static int traced = -1;
+			if (traced != (int)p)
+				MEASURE_TRACE("path", traced = (int)p);
+			setPath(p);
 		}
 		if (!output || FAILED(output->WaitForVBlank()))
 		{

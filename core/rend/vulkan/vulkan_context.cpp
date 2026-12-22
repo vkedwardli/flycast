@@ -625,8 +625,8 @@ bool VulkanContext::InitDevice()
 #ifdef TARGET_MAC
 	    if (screenTimesSupported)
 	    {
-	        presentThread.start();
-	        presentThread.run([] { pacing::setRealtimeThread(true); });
+	    	presentThread.start();
+	    	presentThread.run([] { pacing::setRealtimeThread(true); });
 	    }
 #endif
 
@@ -1129,6 +1129,9 @@ vk::Result VulkanContext::PacedPresent(bool repeat)
 	const vk::PresentTimesInfoGOOGLE presentTimes(1, &presentTime);
 	vk::PresentInfoKHR presentInfo(1, &(*renderCompleteSemaphores[currentImage]), 1, &(*swapChain), &currentImage);
 	presentInfo.setPNext(&presentTimes);
+	static const bool onMain = std::getenv("GDXSV_TEST_MAINPRESENT") != nullptr;
+	if (onMain)
+		return presentQueue.presentKHR(presentInfo);
 	// MoltenVK marks the whole window as changed with each present. Done on the main thread, macOS has to update the window each
 	// time, and misses more refreshes.
 	return presentThread.runFuture([&] { return presentQueue.presentKHR(presentInfo); }).get();

@@ -30,6 +30,7 @@
 #include <mach/thread_policy.h>
 #include <pthread.h>
 #include <time.h>
+#include <cstdlib>
 #endif
 
 namespace pacing
@@ -107,8 +108,9 @@ void setRealtimeThread(bool on)
 	const double usToTicks = 1000.0 * timebase.denom / timebase.numer;
 	thread_time_constraint_policy_data_t realtime;
 	realtime.period = 0;
-	realtime.computation = 50 * usToTicks;
-	realtime.constraint = 100 * usToTicks;
+	static const double us = std::getenv("GDXSV_TEST_RT_US") != nullptr ? std::atof(std::getenv("GDXSV_TEST_RT_US")) : 50;
+	realtime.computation = us * usToTicks;
+	realtime.constraint = 2 * us * usToTicks;
 	realtime.preemptible = FALSE;
 	if (thread_policy_set(thread, THREAD_EXTENDED_POLICY, (thread_policy_t)&fixedPriority, THREAD_EXTENDED_POLICY_COUNT) != KERN_SUCCESS
 			|| thread_policy_set(thread, THREAD_PRECEDENCE_POLICY, (thread_policy_t)&highPriority, THREAD_PRECEDENCE_POLICY_COUNT) != KERN_SUCCESS
