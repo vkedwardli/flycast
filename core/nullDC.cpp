@@ -97,6 +97,11 @@ int flycast_init(int argc, char* argv[])
 		else
 		{
 			LogManager::Init();
+#if defined(_WIN32) && !defined(TARGET_UWP)
+			// Versions before the new frame pacing had it on by default, and saved it. It adds a vblank of input lag.
+			if (!config::hasSection("pacing"))
+				config::deleteEntry("config", "rend.DelayFrameSwapping");
+#endif
 			config::Settings::instance().load(false);
 		}
 		i18n::reloadLanguage();
