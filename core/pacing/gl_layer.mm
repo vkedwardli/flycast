@@ -247,7 +247,7 @@ bool present(int width, int height, bool fullscreen, bool sync)
 		[blit endEncoding];
 		gl->presenter.present(buffer, drawable, fullscreen);
 		[buffer commit];
-		gl->presenter.committed(gl->queue);
+		gl->presenter.committed(buffer);
 	}
 	return true;
 }

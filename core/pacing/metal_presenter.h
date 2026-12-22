@@ -33,7 +33,7 @@ public:
 	// Adds a new frame's present to its command buffer, before the commit
 	void present(id<MTLCommandBuffer> buffer, id<CAMetalDrawable> drawable, bool fullscreen);
 	// After the commit. A frame that is early waits here for its time, while the GPU draws it
-	void committed(id<MTLCommandQueue> queue);
+	void committed(id<MTLCommandBuffer> buffer);
 	// Shows the last frame again. False when enough frames are on their way to the screen
 	bool repeat(CAMetalLayer *layer, id<MTLCommandQueue> queue);
 	// The layer has new drawables: another size, or sync turned on or off

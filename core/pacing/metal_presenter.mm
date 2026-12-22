@@ -61,16 +61,15 @@ void MetalPresenter::present(id<MTLCommandBuffer> buffer, id<CAMetalDrawable> dr
 		[buffer presentDrawable:drawable];
 }
 
-void MetalPresenter::committed(id<MTLCommandQueue> queue)
+void MetalPresenter::committed(id<MTLCommandBuffer> buffer)
 {
 	if (waiting == nil)
 		return;
 	if (const int64_t left = waitUntil - steadyNow(); left > 0)
 		std::this_thread::sleep_for(std::chrono::nanoseconds(left));
-	id<MTLCommandBuffer> buffer = [queue commandBuffer];
-	buffer.label = @"Hand Over Frame";
-	[buffer presentDrawable:waiting];
-	[buffer commit];
+	// The screen only waits for drawing that is in the GPU's line already
+	[buffer waitUntilScheduled];
+	[waiting present];
 	waiting = nil;
 }
 

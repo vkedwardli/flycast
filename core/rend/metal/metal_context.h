@@ -26,6 +26,7 @@
 #include "wsi/context.h"
 #include "metal_quad.h"
 #include "metal_overlay.h"
+#include "pacing/metal_presenter.h"
 
 #ifdef VIDEO_ROUTING
 // Syphon, implemented by the macOS shell
@@ -46,6 +47,7 @@ public:
 	void BeginRenderPass();
 	void EndFrame();
 	void Present();
+	bool repeatFrame() override;
 	void PresentFrame(id<MTLTexture> texture, MTLViewport viewport, float aspectRatio);
 	void PresentLastFrame();
 	bool GetLastFrame(std::vector<u8>& data, int& width, int& height);
@@ -140,6 +142,7 @@ private:
 	id<MTLSharedEvent> renderEvent = nil;
 	CAMetalLayer* layer = nil;
 	void *metalView = nullptr;
+	pacing::MetalPresenter presenter;
 
 	static MetalContext* contextInstance;
 };
