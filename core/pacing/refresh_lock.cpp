@@ -28,6 +28,11 @@ namespace pacing
 {
 
 Lock lock;
+static double speed = 1;
+
+double gameSpeed() {
+	return speed;
+}
 
 bool lockWanted() {
 	return config::RefreshLock && config::VSync && !settings.input.fastForwardMode;
@@ -38,6 +43,7 @@ static void unlock()
 	if (lock.grid.exchange(0) != 0)
 		INFO_LOG(RENDERER, "Refresh lock off");
 	lock.phase = -1;
+	speed = 1;
 }
 
 // The fewest vblanks that fit a whole number of refreshes: 1 for 59.94 Hz on 60 or 120 Hz, 5 for 50 Hz on 60 Hz
@@ -73,6 +79,9 @@ static int64_t lockedNext(int64_t due, int64_t period, bool netplay)
 	const Fit fit = vsync != 0 ? findFit(period, refresh) : Fit();
 	int vblanks = fit.vblanks;
 	const int refreshes = fit.refreshes;
+	// A netplay game slips back to its own speed (lockNext)
+	if (vblanks != 0)
+		speed = netplay ? 1 : (double)vblanks * period / refresh / refreshes;
 	// Netplay can't slow down to a screen that shows fewer frames than the game has
 	if (netplay && refreshes == vblanks && refresh > period + period / 20000)
 		vblanks = 0;

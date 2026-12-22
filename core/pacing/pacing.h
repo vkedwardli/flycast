@@ -66,6 +66,8 @@ public:
 void waitForVblank(bool netplay);
 // Emulation thread: the next vblank starts this much later
 void delayVblank(int64_t ns);
+// Emulation thread: how fast the Refresh lock makes the game run. 1: normal speed
+double gameSpeed();
 // Any thread: when the last vblank was due. 0: nothing paces the game.
 int64_t lastWake();
 
@@ -116,6 +118,7 @@ public:
 };
 inline void waitForVblank(bool netplay) {}
 inline void delayVblank(int64_t ns) {}
+inline double gameSpeed() { return 1; }
 inline int64_t lastWake() { return 0; }
 inline bool showFrame(int64_t wake, bool newFrame) { return true; }
 inline int64_t nextRepeat() { return 0; }
