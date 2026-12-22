@@ -70,21 +70,25 @@ void D3DTexture::UploadToGPU(int width, int height, const u8* temp_tex_buffer, b
 	{
 		if (texture == nullptr)
 		{
+			const D3DPOOL pool = DXContext::Instance()->texturePool();
 			u32 levels = mipmapLevels;
-			u32 usage = 0;
+			u32 usage = DXContext::Instance()->textureUsage();
 			if (mipmapped && !mipmapsIncluded)
 			{
 				levels = 0;
-				usage = D3DUSAGE_AUTOGENMIPMAP;
+				usage |= D3DUSAGE_AUTOGENMIPMAP;
 			}
-			DXContext::Instance()->getDevice()->CreateTexture(width, height, levels, usage, d3dFormat, D3DPOOL_MANAGED, &texture.get(), 0); // TODO the managed pool persists between device resets
+			DXContext::Instance()->getDevice()->CreateTexture(width, height, levels, usage, d3dFormat, pool, &texture.get(), 0); // TODO the managed pool persists between device resets
+			if (texture == nullptr && (usage & D3DUSAGE_AUTOGENMIPMAP))
+				// Not every GPU makes the mipmaps of a dynamic texture
+				DXContext::Instance()->getDevice()->CreateTexture(width, height, 1, usage & ~D3DUSAGE_AUTOGENMIPMAP, d3dFormat, pool, &texture.get(), 0);
 			verify(texture != nullptr);
 		}
 		if (SUCCEEDED(texture->LockRect(mipmapLevels - 1, &rect, nullptr, 0)))
 			break;
 		D3DSURFACE_DESC desc;
 		texture->GetLevelDesc(0, &desc);
-		if (desc.Pool != D3DPOOL_DEFAULT)
+		if (desc.Pool != D3DPOOL_DEFAULT || (desc.Usage & D3DUSAGE_DYNAMIC))
 			// it should be lockable so error out
 			return;
 		// RTT targets are created in the default pool and aren't lockable, so delete it and recreate it in the managed pool

@@ -17,6 +17,7 @@
     along with Flycast.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include "d3d_overlay.h"
+#include "dxcontext.h"
 #include "rend/osd.h"
 #include <glm/glm.hpp>
 #include <glm/gtx/transform.hpp>
@@ -97,7 +98,8 @@ void D3DOverlay::draw(u32 width, u32 height, bool vmu, bool crosshair)
 			if (!xhairTexture)
 			{
 				const u32* texData = getCrosshairTextureData();
-				device->CreateTexture(16, 16, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &xhairTexture.get(), 0);
+				device->CreateTexture(16, 16, 1, DXContext::Instance()->textureUsage(), D3DFMT_A8R8G8B8,
+						DXContext::Instance()->texturePool(), &xhairTexture.get(), 0);
 				D3DLOCKED_RECT rect;
 				if (SUCCEEDED(xhairTexture->LockRect(0, &rect, nullptr, 0)))
 				{

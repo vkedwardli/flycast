@@ -25,7 +25,13 @@
 #include "hw/pvr/Renderer_if.h"
 #include "emulator.h"
 #include "dx9_driver.h"
+#include "pacing/dx_present.h"
+#include "pacing/vblank_clock_win.h"
 #include "imgui_impl_dx9.h"
+
+#ifndef D3DPRESENT_FORCEIMMEDIATE
+#define D3DPRESENT_FORCEIMMEDIATE 0x100
+#endif
 
 void DXContext::Create(void *window, void *display) {
 	new DXContext(window, display);
@@ -80,8 +86,14 @@ bool DXContext::init(bool keepCurrentWindow)
 		d3dpp.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
 	// TODO should be 0 in windowed mode
 	//d3dpp.FullScreen_RefreshRateInHz = swapOnVSync ? 60 : 0;
-	HRESULT hr = pD3D->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, (HWND)window,
-			D3DCREATE_HARDWARE_VERTEXPROCESSING, &d3dpp, &pDevice.get());
+	flipSwap = pacing::enabled() && SUCCEEDED(createFlipDevice());
+	pacing::setDX9Flips(flipSwap);
+	// A new frame replaces one that still waits for the refresh
+	presentFlags = flipSwap && swapOnVSync ? D3DPRESENT_FORCEIMMEDIATE : 0;
+	HRESULT hr = D3D_OK;
+	if (!flipSwap)
+		hr = pD3D->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, (HWND)window,
+				D3DCREATE_HARDWARE_VERTEXPROCESSING, &d3dpp, &pDevice.get());
 	if (FAILED(hr))
 	{
 		ERROR_LOG(RENDERER, "DirectX9 device creation failed: %x", hr);
@@ -102,11 +114,37 @@ bool DXContext::init(bool keepCurrentWindow)
 	return true;
 }
 
+// Windows 7 and later: the flip model, like DX11
+HRESULT DXContext::createFlipDevice()
+{
+	decltype(Direct3DCreate9Ex) *pDirect3DCreate9Ex = d3d9Library.getFunc("Direct3DCreate9Ex", pDirect3DCreate9Ex);
+	ComPtr<IDirect3D9Ex> d3dEx;
+	if (pDirect3DCreate9Ex == nullptr || FAILED(pDirect3DCreate9Ex(D3D_SDK_VERSION, &d3dEx.get())))
+		return E_NOTIMPL;
+	D3DPRESENT_PARAMETERS params = d3dpp;
+	params.SwapEffect = D3DSWAPEFFECT_FLIPEX;
+	params.BackBufferCount = 2;
+	ComPtr<IDirect3DDevice9Ex> deviceEx;
+	HRESULT hr = d3dEx->CreateDeviceEx(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, (HWND)window,
+			D3DCREATE_HARDWARE_VERTEXPROCESSING, &params, nullptr, &deviceEx.get());
+	if (FAILED(hr))
+	{
+		WARN_LOG(RENDERER, "DX9: no flip swap chain: %x", hr);
+		return hr;
+	}
+	deviceEx->SetMaximumFrameLatency(1);
+	d3dpp = params;
+	d3dEx.as(pD3D);
+	return deviceEx.as(pDevice);
+}
+
 void DXContext::term()
 {
 	NOTICE_LOG(RENDERER, "DX9 Context terminating");
 	overlay.term();
 	imguiDriver.reset();
+	frameDoneQuery.reset();
+	frameDoneSet = false;
 	pDevice.reset();
 	pD3D.reset();
 	deviceReady = false;
@@ -125,7 +163,7 @@ void DXContext::Present()
 		}
 		return;
 	}
-	HRESULT result = pDevice->Present(NULL, NULL, NULL, NULL);
+	HRESULT result = present();
 	// Handle loss of D3D9 device
 	if (result == D3DERR_DEVICELOST)
 	{
@@ -155,6 +193,37 @@ void DXContext::Present()
 			}
 		}
 	}
+}
+
+HRESULT DXContext::present()
+{
+	ComPtr<IDirect3DDevice9Ex> deviceEx;
+	if (!flipSwap || FAILED(pDevice.as(deviceEx)))
+		return pDevice->Present(NULL, NULL, NULL, NULL);
+	const int64_t now = pacing::steadyNow();
+	const HRESULT hr = deviceEx->PresentEx(NULL, NULL, NULL, NULL, presentFlags);
+	if (SUCCEEDED(hr) && hr != S_PRESENT_OCCLUDED)
+		pacing::dx9Presented(pDevice, (HWND)window, now);
+	return hr;
+}
+
+void DXContext::endDrawing()
+{
+	frameDoneSet = pDevice && (frameDoneQuery || SUCCEEDED(pDevice->CreateQuery(D3DQUERYTYPE_EVENT, &frameDoneQuery.get())));
+	if (frameDoneSet)
+		frameDoneQuery->Issue(D3DISSUE_END);
+}
+
+bool DXContext::waitGpu(int64_t timeoutNs)
+{
+	if (!frameDoneSet)
+		return false;
+	frameDoneSet = false;
+	const int64_t until = pacing::steadyNow() + timeoutNs;
+	HRESULT hr;
+	while ((hr = frameDoneQuery->GetData(nullptr, 0, D3DGETDATA_FLUSH)) == S_FALSE && pacing::steadyNow() < until)
+		pacing::shortSleep();
+	return hr == S_OK;
 }
 
 void DXContext::EndImGuiFrame()
@@ -208,6 +277,8 @@ void DXContext::resetDevice()
 	if (dxrenderer != nullptr)
 		dxrenderer->preReset();
 	overlay.term();
+	frameDoneQuery.reset();
+	frameDoneSet = false;
     ImGui_ImplDX9_InvalidateDeviceObjects();
     HRESULT hr = pDevice->Reset(&d3dpp);
     if (FAILED(hr))
