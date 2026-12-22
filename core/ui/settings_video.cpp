@@ -20,6 +20,7 @@
 #include "gui.h"
 #include "hw/pvr/Renderer_if.h"
 #include "wsi/context.h"
+#include "pacing/pacing.h"
 
 enum RenderAPI {
 	OpenGL,
@@ -235,7 +236,16 @@ void gui_settings_video()
 					T("Provide the GPU with presentation timing for each frame to replicate original frame pacing."));
 #else
 	    	if (isVulkan(config::RendererType) || isMetal(config::RendererType))
-	    		OptionCheckbox(T("Duplicate frames"), config::DupeFrames, T("Duplicate frames on high refresh rate monitors (120 Hz and higher)"));
+	    	{
+	    		{
+	    			DisabledScope scope(pacing::enabled());
+	    			OptionCheckbox(T("Duplicate frames"), config::DupeFrames);
+	    		}
+	    		ImGui::SameLine();
+	    		ShowHelpMarker(pacing::enabled()
+	    				? T("Duplicate frames on high refresh rate monitors (120 Hz and higher).\nNot needed with the new frame pacing.")
+	    				: T("Duplicate frames on high refresh rate monitors (120 Hz and higher)"));
+	    	}
 #endif
     	}
     	ImGui::Unindent();

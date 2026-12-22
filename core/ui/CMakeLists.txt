@@ -23,6 +23,7 @@ if(NOT LIBRETRO)
             settings_controls.cpp
             settings_general.cpp
             settings_network.cpp
+            settings_pacing.cpp
             settings_video.cpp
             boxart/arcade_scraper.h
             boxart/boxart.cpp

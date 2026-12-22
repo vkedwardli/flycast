@@ -319,8 +319,8 @@ bool OptionArrowButtons(const char *name, config::Option<int>& option, int min, 
 	return valueChanged;
 }
 
-template<typename T>
-bool OptionRadioButton(const char *name, config::Option<T>& option, T value, const char *help)
+template<typename T, bool PerGameOption>
+bool OptionRadioButton(const char *name, config::Option<T, PerGameOption>& option, T value, const char *help)
 {
 	bool pressed;
 	{
@@ -338,8 +338,9 @@ bool OptionRadioButton(const char *name, config::Option<T>& option, T value, con
 	}
 	return pressed;
 }
-template bool OptionRadioButton<bool>(const char *name, config::Option<bool>& option, bool value, const char *help);
-template bool OptionRadioButton<int>(const char *name, config::Option<int>& option, int value, const char *help);
+template bool OptionRadioButton(const char *name, config::Option<bool, true>& option, bool value, const char *help);
+template bool OptionRadioButton(const char *name, config::Option<int, true>& option, int value, const char *help);
+template bool OptionRadioButton(const char *name, config::Option<int, false>& option, int value, const char *help);
 
 template<bool PerGameOption>
 void OptionComboBox(const char *name, config::Option<int, PerGameOption>& option, const char *values[], int count,
