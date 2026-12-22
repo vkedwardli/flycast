@@ -32,6 +32,7 @@
 #include "profiler/fc_profiler.h"
 #include "oslib/i18n.h"
 #include "gui_util.h"
+#include "pacing/pacing.h"
 
 #include <chrono>
 #include <thread>
@@ -135,12 +136,14 @@ void mainui_loop(bool forceStart)
 		if (mainui_rend_frame() && imguiDriver != nullptr)
 		{
 			try {
+				pacing::beforePresent();
 				imguiDriver->present();
+				pacing::afterPresent();
 			} catch (const FlycastException& e) {
 				forceReinit = true;
 			}
 		}
-		if (imguiDriver == nullptr)
+		if (imguiDriver == nullptr || pacing::update())
 			forceReinit = true;
 
 		if (config::RendererType != currentRenderer || forceReinit)

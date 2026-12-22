@@ -36,6 +36,7 @@
 #endif
 #include "dreamlink.h"
 #include "oslib/i18n.h"
+#include "pacing/pacing.h"
 #include <unordered_map>
 #include <algorithm>
 #include <cmath>
@@ -743,6 +744,7 @@ bool sdl_update_display_metrics(SDL_Window *window, u32 windowFlags)
 	}
 
 	sdl_fix_steamdeck_dpi(window);
+	pacing::setWindow(window);
 
 	return settings.display.pointScale != oldPointScale || settings.display.dpi != oldDpi;
 }
@@ -913,6 +915,7 @@ bool sdl_recreate_window(u32 flags)
 	flags |= SDL_WINDOW_FULLSCREEN;
 #endif
 
+	pacing::beforeWindow(windowPos.x, windowPos.y);
 	window = SDL_CreateWindow("Flycast", windowPos.x, windowPos.y,
 			windowPos.w * hdpiScaling, windowPos.h * hdpiScaling, flags);
 	if (window == nullptr)
@@ -965,6 +968,7 @@ bool sdl_recreate_window(u32 flags)
 #endif
 #endif
 	GraphicsContext::Instance()->setWindow(windowCtx);
+	pacing::setWindow(window);
 
 	int displayIndex = SDL_GetWindowDisplayIndex(window);
 	if (displayIndex < 0)

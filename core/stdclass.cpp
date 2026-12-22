@@ -184,12 +184,16 @@ void cResetEvent::Reset()
     state = false;
 }
 
-bool cResetEvent::Wait(u32 msec)
+bool cResetEvent::Wait(u32 msec) {
+	return WaitNs(msec * 1'000'000LL);
+}
+
+bool cResetEvent::WaitNs(int64_t nsec)
 {
 	std::unique_lock<std::mutex> lock(mutx);
 
 	if (!state)
-		cond.wait_for(lock, std::chrono::milliseconds(msec));
+		cond.wait_for(lock, std::chrono::nanoseconds(nsec));
 
 	bool rc = state;
     state = false;
