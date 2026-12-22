@@ -24,6 +24,7 @@
 #include "hw/maple/maple_if.h"
 #include "imgui_stdlib.h"
 #include "input/dreampotato.h"
+#include "pacing/pacing.h"
 
 #ifdef GDB_SERVER
 #include "hw/mem/addrspace.h"
@@ -296,6 +297,14 @@ void gui_display_settings()
 			gui_settings_video();
 			ImGui::EndTabItem();
 		}
+#ifdef USE_FRAME_PACING
+		if (beginTabItem(ICON_FA_STOPWATCH, T("Frame Pacing")))
+		{
+			ImguiStyleVar _(ImGuiStyleVar_FramePadding, normal_padding);
+			gui_settings_pacing();
+			ImGui::EndTabItem();
+		}
+#endif
 		if (beginTabItem(ICON_FA_MUSIC, T("Audio")))
 		{
 			ImguiStyleVar _(ImGuiStyleVar_FramePadding, normal_padding);
