@@ -36,6 +36,15 @@ public:
 	void EndImGuiFrame();
 	void Present();
 	void resize() override;
+	void endDrawing() override;
+	bool waitGpu(int64_t timeoutNs) override;
+	// For textures that the CPU writes. Direct3D 9Ex has no managed pool, but its default pool survives a reset.
+	D3DPOOL texturePool() const {
+		return flipSwap ? D3DPOOL_DEFAULT : D3DPOOL_MANAGED;
+	}
+	DWORD textureUsage() const {
+		return flipSwap ? D3DUSAGE_DYNAMIC : 0;
+	}
 
 	const ComPtr<IDirect3D9>& getD3D() const {
 		return pD3D;
@@ -65,6 +74,8 @@ public:
 private:
 	DXContext(void *window, void *display);
 	bool init(bool keepCurrentWindow = false);
+	HRESULT createFlipDevice();
+	HRESULT present();
 	void term();
 	void resetDevice();
 
@@ -80,5 +91,10 @@ private:
 	std::string driverVersion;
 	bool amd = false;
 	bool deviceReady = false;
+	// Frame pacing: frames can go straight to the screen (Direct3D 9Ex)
+	bool flipSwap = false;
+	DWORD presentFlags = 0;
+	ComPtr<IDirect3DQuery9> frameDoneQuery;
+	bool frameDoneSet = false;
 };
 #endif

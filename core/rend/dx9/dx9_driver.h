@@ -66,7 +66,8 @@ public:
 	{
 		Texture& texture = textures[name];
 		texture.tex.reset();
-		HRESULT hr = DXContext::Instance()->getDevice()->CreateTexture(width, height, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &texture.tex.get(), 0);
+		HRESULT hr = DXContext::Instance()->getDevice()->CreateTexture(width, height, 1, DXContext::Instance()->textureUsage(),
+				D3DFMT_A8R8G8B8, DXContext::Instance()->texturePool(), &texture.tex.get(), 0);
 		if (FAILED(hr) || !texture.tex)
 		{
 			WARN_LOG(RENDERER, "CreateTexture failed (%d x %d): error %x", width, height, hr);
