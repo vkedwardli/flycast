@@ -23,6 +23,10 @@
 #include "ui/gui.h"
 #include "sdl/sdl.h"
 #include "cfg/option.h"
+#include "pacing/pacing.h"
+#ifdef TARGET_MAC
+#include "pacing/gl_layer.h"
+#endif
 
 SDLGLGraphicsContext::SDLGLGraphicsContext(void *window, void *display)
 	: GLGraphicsContext(window, display)
@@ -90,7 +94,7 @@ bool SDLGLGraphicsContext::init()
 	int swapInterval = 0;
 	if (swapOnVSync)
 	{
-		if (settings.display.refreshRate > 60.f)
+		if (settings.display.refreshRate > 60.f && !pacing::enabled())
 			swapInterval = settings.display.refreshRate / 60.f;
 		else
 			swapInterval = 1;
@@ -111,6 +115,10 @@ bool SDLGLGraphicsContext::init()
 	}
 #endif
 	postInit();
+#ifdef TARGET_MAC
+	if (pacing::enabled())
+		pacing::gllayer::init(sdlWindow);
+#endif
 	
 	return true;
 }
@@ -119,7 +127,11 @@ void SDLGLGraphicsContext::swap()
 {
 	do_swap_automation();
 	changeGLSwapInterval();
-	SDL_GL_SwapWindow((SDL_Window *)window);
+#ifdef TARGET_MAC
+	const bool fullscreen = (SDL_GetWindowFlags((SDL_Window *)window) & SDL_WINDOW_FULLSCREEN) != 0;
+	if (!pacing::gllayer::present(settings.display.width, settings.display.height, fullscreen, swapOnVSync))
+#endif
+		SDL_GL_SwapWindow((SDL_Window *)window);
 
 	// Check if drawable has been resized
 	SDL_GL_GetDrawableSize((SDL_Window *)window, &settings.display.width, &settings.display.height);
@@ -134,6 +146,37 @@ void SDLGLGraphicsContext::swap()
 #endif
 }
 
+void SDLGLGraphicsContext::endDrawing()
+{
+#ifdef USE_FRAME_PACING
+	if (glFenceSync != nullptr && frameDoneSync == nullptr)
+		frameDoneSync = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+#endif
+}
+
+bool SDLGLGraphicsContext::waitGpu(int64_t timeoutNs)
+{
+#ifdef USE_FRAME_PACING
+	if (frameDoneSync == nullptr)
+		return false;
+	const GLenum rc = glClientWaitSync((GLsync)frameDoneSync, GL_SYNC_FLUSH_COMMANDS_BIT, timeoutNs);
+	glDeleteSync((GLsync)frameDoneSync);
+	frameDoneSync = nullptr;
+	return rc == GL_ALREADY_SIGNALED || rc == GL_CONDITION_SATISFIED;
+#else
+	return false;
+#endif
+}
+
+bool SDLGLGraphicsContext::repeatFrame()
+{
+#ifdef TARGET_MAC
+	return pacing::gllayer::repeat();
+#else
+	return false;
+#endif
+}
+
 void SDLGLGraphicsContext::changeGLSwapInterval()
 {
 	if (!gameSwapIntervalChanged && swapOnVSync == (!settings.input.fastForwardMode && config::VSync))
@@ -143,7 +186,10 @@ void SDLGLGraphicsContext::changeGLSwapInterval()
 	int swapInterval = 0;
 	if (swapOnVSync)
 	{
-		if (settings.display.refreshRate > 60.f)
+		if (pacing::enabled())
+			// Each frame goes at the next refresh, whatever the game's rate
+			swapInterval = 1;
+		else if (settings.display.refreshRate > 60.f)
 			swapInterval = settings.display.refreshRate / 60.f * gameSwapInterval;
 		else
 			swapInterval = gameSwapInterval;
@@ -156,6 +202,10 @@ void SDLGLGraphicsContext::changeGLSwapInterval()
 void SDLGLGraphicsContext::term()
 {
 	preTerm();
+#ifdef TARGET_MAC
+	pacing::gllayer::term();
+#endif
+	frameDoneSync = nullptr;
 	if (glcontext != nullptr)
 	{
 		SDL_GL_DeleteContext(glcontext);

@@ -28,6 +28,9 @@ class SDLGLGraphicsContext : public GLGraphicsContext
 public:
 	~SDLGLGraphicsContext();
 	void swap() override;
+	void endDrawing() override;
+	bool waitGpu(int64_t timeoutNs) override;
+	bool repeatFrame() override;
 	static void Create(void *window, void *display);
 
 private:
@@ -38,4 +41,5 @@ private:
 
 	SDL_GLContext glcontext = nullptr;
 	bool swapOnVSync = false;
+	void *frameDoneSync = nullptr;	// for waitGpu()
 };
