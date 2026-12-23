@@ -222,11 +222,27 @@ bool measure_timer_repeat(int timer)
 	return fix;
 }
 
+static std::atomic<u32> showSample[256];
+static std::atomic<u32> stampedId{0};
+
+bool measure_shows_at(u32 id, u32& sample)
+{
+	if (id > stampedId.load(std::memory_order_acquire))
+		return false;
+	sample = showSample[id % std::size(showSample)].load(std::memory_order_relaxed);
+	return true;
+}
+
 // Before the wait for the next vblank. The test's presses come here too, so that the game always reads them in the next vblank.
 // Their time in the trace is the end of the wait, as in the reference builds. The delay of the controller reads isn't in it:
 // that is what the "poll" rows are for.
 void measure_vblank()
 {
+	// The frames that ended since the last vblank show from this one on
+	const u32 ended = endFrameId.load(std::memory_order_relaxed);
+	for (u32 id = stampedId.load(std::memory_order_relaxed) + 1; id <= ended; id++)
+		showSample[id % std::size(showSample)].store(soundSamples, std::memory_order_relaxed);
+	stampedId.store(ended, std::memory_order_release);
 	static u32 vblanks;
 	MEASURE_TRACE("vblank", ++vblanks);
 	MEASURE_TRACE("snd", soundSamples);
@@ -257,8 +273,13 @@ void measure_present_number(u32 number) {
 	presentNumber = (int)number;
 }
 
+#ifndef HAVE_D3D11
+void measure_video(u32 id) {}
+#endif
+
 void measure_presented()
 {
+	measure_video(drawnId.load(std::memory_order_relaxed));
 	MEASURE_TRACE("present", drawnId.load(std::memory_order_relaxed));
 	if (measure_trace_on && presentNumber >= 0)
 		measure_trace("pnum", presentBegin, presentNumber);

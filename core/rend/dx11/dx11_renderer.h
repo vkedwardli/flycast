@@ -58,6 +58,8 @@ struct DX11Renderer : public Renderer
 	bool supportsGpuTexturePreload() const override { return true; }
 	BaseTextureCacheData *GetTexture(TSP tsp, TCW tcw, int area) override;
 	bool GetLastFrame(std::vector<u8>& data, int& width, int& height) override;
+	// The last game picture in a texture of its own. Size 0, 0: its own size with square pixels
+	ComPtr<ID3D11Texture2D> lastPicture(int& width, int& height);
 
 protected:
 	void clearTextureCache() override

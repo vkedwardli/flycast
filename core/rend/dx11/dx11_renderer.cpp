@@ -22,6 +22,7 @@
 #include "hw/pvr/pvr_mem.h"
 #include "ui/gui.h"
 #include "rend/sorter.h"
+#include "ui/measure.h"
 
 #include <memory>
 
@@ -174,6 +175,7 @@ bool DX11Renderer::Init()
 void DX11Renderer::Term()
 {
 	NOTICE_LOG(RENDERER, "DX11 renderer terminating");
+	measure_video_end();
 	texCache.Clear();
 	texCache.Cleanup();
 	clearGpuPreloadedTextures();
@@ -1366,10 +1368,10 @@ void DX11Renderer::writeFramebufferToVRAM()
 	WriteFramebuffer<2, 1, 0, 3>(width, height, (u8 *)tmp_buf.data(), texAddress, rendContext->fb_W_CTRL, linestride, finalClip);
 }
 
-bool DX11Renderer::GetLastFrame(std::vector<u8>& data, int& width, int& height)
+ComPtr<ID3D11Texture2D> DX11Renderer::lastPicture(int& width, int& height)
 {
 	if (!frameRenderedOnce)
-		return false;
+		return {};
 
 	if (width != 0) {
 		height = width / aspectRatio;
@@ -1420,6 +1422,14 @@ bool DX11Renderer::GetLastFrame(std::vector<u8>& data, int& width, int& height)
 	ID3D11RenderTargetView *nullView = nullptr;
 	deviceContext->OMSetRenderTargets(1, &nullView, nullptr);
 #endif
+	return dstTex;
+}
+
+bool DX11Renderer::GetLastFrame(std::vector<u8>& data, int& width, int& height)
+{
+	ComPtr<ID3D11Texture2D> dstTex = lastPicture(width, height);
+	if (!dstTex)
+		return false;
 	D3D11_TEXTURE2D_DESC desc;
 	dstTex->GetDesc(&desc);
 	desc.Usage = D3D11_USAGE_STAGING;

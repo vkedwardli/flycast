@@ -5,6 +5,7 @@ target_sources(${PROJECT_NAME} PRIVATE
         dx11_overlay.cpp
         dx11_overlay.h
         dx11_renderer.cpp
+        measure_video.cpp
         dx11_renderer.h
         dx11_renderstate.h
         dx11_renderstate.cpp

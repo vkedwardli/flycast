@@ -39,5 +39,11 @@ void measure_sound_pushed();
 // A repeated timer reload in the sound chip ("trep" rows, arg: the timer). True: ignore it, as pull request 2582 does
 // (GDXSV_TEST_TIMER_FIX=1)
 bool measure_timer_repeat(int timer);
+// GDXSV_TEST_VIDEO=<path.mp4>: every game picture, from the graphics card's video encoder (rend/dx11/measure_video.cpp, DX11 only).
+// The first one is at time 0. "vid" rows: the frame id of each picture in the file
+void measure_video(u32 id);
+void measure_video_end();
+// The emulated sample at which a frame shows: at the first vblank after its end. False: that vblank isn't over yet
+bool measure_shows_at(u32 id, u32& sample);
 // GDXSV_TEST_X=<bits>: which experiments are on
 bool measure_x(int bit);
