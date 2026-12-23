@@ -34,6 +34,8 @@ void measure_attach_joystick();
 // GDXSV_TEST_PCM=<path>: the emulated sound, as the sound chip makes it: 16 bit stereo, 44100 Hz, before volume and speed.
 // "snd" rows: how many samples there were at each vblank.
 void measure_sound(s16 left, s16 right);
+// "audion" row: how many emulated samples went into the queue so far. It follows each "audio" row
+void measure_sound_pushed();
 // A repeated timer reload in the sound chip ("trep" rows, arg: the timer). True: ignore it, as pull request 2582 does
 // (GDXSV_TEST_TIMER_FIX=1)
 bool measure_timer_repeat(int timer);

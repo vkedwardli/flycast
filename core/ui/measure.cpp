@@ -189,6 +189,10 @@ void measure_frame_drawn(u32 id) {
 static FILE *soundFile;
 static u32 soundSamples;
 
+void measure_sound_pushed() {
+	MEASURE_TRACE("audion", soundSamples);
+}
+
 void measure_sound(s16 left, s16 right)
 {
 	static const bool opened = [] {

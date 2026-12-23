@@ -258,6 +258,7 @@ static void playFrame(SoundFrame frame)
 				if (known != capacity)
 					MEASURE_TRACE("audiocap", known = capacity);
 				MEASURE_TRACE("audio", queued + SAMPLE_COUNT);
+				measure_sound_pushed();
 			}
 			if (pacing::enabled())
 				pushPaced();
