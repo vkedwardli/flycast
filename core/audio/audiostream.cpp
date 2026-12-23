@@ -287,6 +287,7 @@ void WriteSample(s16 r, s16 l)
 		}
 	}
 
+	measure_sound(l, r);
 	const float volume = config::AudioVolume.dbPower();
 	const SoundFrame frame { (s16)(l * volume), (s16)(r * volume) };
 	if (pacing::enabled())

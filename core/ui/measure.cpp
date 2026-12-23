@@ -186,6 +186,38 @@ void measure_frame_drawn(u32 id) {
 	drawnId.store(id, std::memory_order_relaxed);
 }
 
+static FILE *soundFile;
+static u32 soundSamples;
+
+void measure_sound(s16 left, s16 right)
+{
+	static const bool opened = [] {
+		const char *path = std::getenv("GDXSV_TEST_PCM");
+		if (path != nullptr && *path != '\0')
+			soundFile = fopen(path, "wb");
+		return soundFile != nullptr;
+	}();
+	soundSamples++;
+	if (!opened)
+		return;
+	static s16 buffer[4410 * 2];
+	static size_t used;
+	buffer[used++] = left;
+	buffer[used++] = right;
+	if (used == std::size(buffer)) {
+		fwrite(buffer, sizeof(s16), used, soundFile);
+		fflush(soundFile);
+		used = 0;
+	}
+}
+
+bool measure_timer_repeat(int timer)
+{
+	static const bool fix = std::getenv("GDXSV_TEST_TIMER_FIX") != nullptr;
+	MEASURE_TRACE("trep", timer);
+	return fix;
+}
+
 // Before the wait for the next vblank. The test's presses come here too, so that the game always reads them in the next vblank.
 // Their time in the trace is the end of the wait, as in the reference builds. The delay of the controller reads isn't in it:
 // that is what the "poll" rows are for.
@@ -193,6 +225,7 @@ void measure_vblank()
 {
 	static u32 vblanks;
 	MEASURE_TRACE("vblank", ++vblanks);
+	MEASURE_TRACE("snd", soundSamples);
 #ifdef USE_SDL
 	joystickVblankTick();
 #endif
@@ -350,6 +383,10 @@ void measure_switches()
 			settings.input.fastForwardMode = s.value < 0 ? !settings.input.fastForwardMode : s.value != 0;
 		else if (s.name == "menu")
 			gui_open_settings();
+		else if (s.name == "savestate") {	// its value: the slot. The state holds a picture, too
+			config::SavestateSlot.set(std::max(s.value, 0));
+			gui_saveState();
+		}
 #ifdef USE_FRAME_PACING
 		else if (s.name == "nvidia") {
 			flip(config::NvidiaProfile, s.value);

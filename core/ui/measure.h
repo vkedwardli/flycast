@@ -31,5 +31,11 @@ void measure_open_tab();
 void measure_switches();
 // After SDL's joystick init
 void measure_attach_joystick();
+// GDXSV_TEST_PCM=<path>: the emulated sound, as the sound chip makes it: 16 bit stereo, 44100 Hz, before volume and speed.
+// "snd" rows: how many samples there were at each vblank.
+void measure_sound(s16 left, s16 right);
+// A repeated timer reload in the sound chip ("trep" rows, arg: the timer). True: ignore it, as pull request 2582 does
+// (GDXSV_TEST_TIMER_FIX=1)
+bool measure_timer_repeat(int timer);
 // GDXSV_TEST_X=<bits>: which experiments are on
 bool measure_x(int bit);
