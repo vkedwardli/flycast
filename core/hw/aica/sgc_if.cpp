@@ -59,32 +59,33 @@ static const u32 SendLevel[16] =
 };
 static s32 tl_lut[256 + 768];	//xx.15 format. >=255 is muted
 
-//in ms :)
-static const double AEG_Attack_Time[64] =
-{
-	-1,-1,8100.0,6900.0,6000.0,4800.0,4000.0,3400.0,3000.0,2400.0,2000.0,1700.0,1500.0,
-	1200.0,1000.0,860.0,760.0,600.0,500.0,430.0,380.0,300.0,250.0,220.0,190.0,150.0,130.0,110.0,95.0,
-	76.0,63.0,55.0,47.0,38.0,31.0,27.0,24.0,19.0,15.0,13.0,12.0,9.4,7.9,6.8,6.0,4.7,3.8,3.4,3.0,2.4,
-	2.0,1.8,1.6,1.3,1.1,0.93,0.85,0.65,0.53,0.44,0.40,0.35,0.0,0.0
-};
-static const double AEG_DSR_Time[64] =
-{
-	-1,-1,118200.0,101300.0,88600.0,70900.0,59100.0,50700.0,44300.0,35500.0,29600.0,25300.0,22200.0,17700.0,
-	14800.0,12700.0,11100.0,8900.0,7400.0,6300.0,5500.0,4400.0,3700.0,3200.0,2800.0,2200.0,1800.0,1600.0,1400.0,1100.0,
-	920.0,790.0,690.0,550.0,460.0,390.0,340.0,270.0,230.0,200.0,170.0,140.0,110.0,98.0,85.0,68.0,57.0,49.0,43.0,34.0,
-	28.0,25.0,22.0,18.0,14.0,12.0,11.0,8.5,7.1,6.1,5.4,4.3,3.6,3.1
-};
-
 static const float PLFOS_Scale[8] = { 0.f, 3.61f, 7.22f, 14.44f, 28.88f, 57.75f, 115.5f, 231.f };
 static int PLFO_Scales[8][256];
 
 #define EG_STEP_BITS (16)
-#define AEG_ATTACK_SHIFT 16
 
-//Steps per sample
-static u32 AEG_ATT_SPS[64];
-static u32 AEG_DSR_SPS[64];
-static u32 FEG_SPS[64];
+static u32 egClock;	// in samples. The envelopes advance every second sample.
+
+// What an envelope adds in this sample at this rate (0-63). Measured on a Dreamcast.
+static u32 egStep(u32 rate)
+{
+	// The slow rates skip some steps, the fast ones double some
+	static constexpr u8 STEPS[4] = { 0xaa, 0xba, 0xee, 0xfe };
+	static constexpr u8 DOUBLES[4] = { 0, 0x88, 0xaa, 0xee };
+	if ((egClock & 1) != 0 || rate < 2)
+		return 0;
+	const u32 clock = egClock >> 1;
+	if (rate < 48)
+	{
+		const u32 shift = 11 - (rate >> 2);
+		if ((clock & ((1 << shift) - 1)) != 0)
+			return 0;
+		return (STEPS[rate & 3] >> ((clock >> shift) & 7)) & 1;
+	}
+	if (rate >= 60)
+		return 8;
+	return 1 << ((rate >> 2) - 12 + ((DOUBLES[rate & 3] >> (clock & 7)) & 1));
+}
 
 static const char* stream_names[]=
 {
@@ -411,6 +412,8 @@ enum PCMSType
 */
 
 static u64 playing;	// one bit per channel that is on
+static u64 fading;	// one bit per channel whose sound has ended, but not its envelope
+static bool keyEvent;	// KYONEX was written
 
 struct ChannelEx
 {
@@ -593,11 +596,26 @@ struct ChannelEx
 
 	void disable()
 	{
+		stop();
+		SetAegState(EG_Release);
+	}
+
+	// The envelope has reached silence. It keeps its state, so the next key on needs a key off first.
+	void stop()
+	{
 		enabled = false;
 		playing &= ~(1ull << ChannelNumber);
-		SetAegState(EG_Release);
+		fading &= ~(1ull << ChannelNumber);
 		AEG.SetValue(0x3FF);
 		CA = 0;
+	}
+
+	// The end of a sound that doesn't loop. Its envelope goes on.
+	void endSound()
+	{
+		enabled = false;
+		playing &= ~(1ull << ChannelNumber);
+		fading |= 1ull << ChannelNumber;
 	}
 
 	// Does it read the sound memory in this sample? PCM always does. For ADPCM 16 bits hold 4 samples,
@@ -614,6 +632,7 @@ struct ChannelEx
 	{
 		enabled = true;
 		playing |= 1ull << ChannelNumber;
+		fading &= ~(1ull << ChannelNumber);
 	}
 
 	SampleType InterpolateSample()
@@ -726,17 +745,33 @@ struct ChannelEx
 
 	static void StepAll(SampleType& mixl, SampleType& mixr)
 	{
+		for (int v = 0; v < 64 && (fading >> v) != 0; v++)
+			if ((fading >> v) & 1)
+			{
+				Chans[v].CA = 0;
+				(Chans[v].*Chans[v].StepAEG)();
+			}
 		for (int v = 0; v < 64 && (playing >> v) != 0; v++)
 			if ((playing >> v) & 1)
 				Chans[v].Step(mixl, mixr);
+		egClock++;
+		if (keyEvent)
+		{
+			keyEvent = false;
+			for (ChannelEx& channel : Chans)
+			{
+				if (channel.ccd->KYONB)
+					channel.KEY_ON();
+				else
+					channel.KEY_OFF();
+			}
+		}
 	}
 
 	void SetAegState(EGState newstate)
 	{
 		StepAEG = AEG_STEP_LUT[newstate];
 		AEG.state = newstate;
-		if (newstate == EG_Release)
-			ccd->KYONB = 0;
 	}
 
 	void SetFegState(EGState newstate)
@@ -818,10 +853,12 @@ struct ChannelEx
 
 	u32 EG_EffRate(u32 rate)
 	{
+		if (rate == 0)
+			return 0;	// never moves
 		u32 effrate = rate * 2;
 		if (ccd->KRS < 0xF) {
 		    effrate += (ccd->FNS >> 9) & 1;
-		    effrate += std::max<int>(0, (ccd->KRS + (ccd->OCT ^ 8) - 8) * 2);
+		    effrate += std::clamp<int>(ccd->KRS + (ccd->OCT ^ 8) - 8, 0, 15) * 2;
 		}
 		return std::min(effrate, 0x3fu);
 	}
@@ -829,11 +866,11 @@ struct ChannelEx
 	//D2R,D1R,AR,DL,RR,KRS, [OCT,FNS] for now
 	void UpdateAEG()
 	{
-		AEG.AttackRate = AEG_ATT_SPS[EG_EffRate(ccd->AR)];
-		AEG.Decay1Rate = AEG_DSR_SPS[EG_EffRate(ccd->D1R)];
+		AEG.AttackRate = EG_EffRate(ccd->AR);
+		AEG.Decay1Rate = EG_EffRate(ccd->D1R);
 		AEG.Decay2Value = ccd->DL<<5;
-		AEG.Decay2Rate = AEG_DSR_SPS[EG_EffRate(ccd->D2R)];
-		AEG.ReleaseRate = AEG_DSR_SPS[EG_EffRate(ccd->RR)];
+		AEG.Decay2Rate = EG_EffRate(ccd->D2R);
+		AEG.ReleaseRate = EG_EffRate(ccd->RR);
 	}
 	//OCT,FNS
 	void UpdatePitch()
@@ -936,10 +973,10 @@ struct ChannelEx
 					ccd->FLV0, ccd->FLV1, ccd->FLV2, ccd->FLV3, ccd->FLV4,
 					ccd->FAR, ccd->FD1R, ccd->FD2R, ccd->FRR);
 		FEG.q = qtable[ccd->Q];
-		FEG.AttackRate = FEG_SPS[EG_EffRate(ccd->FAR)];
-		FEG.Decay1Rate = FEG_SPS[EG_EffRate(ccd->FD1R)];
-		FEG.Decay2Rate = FEG_SPS[EG_EffRate(ccd->FD2R)];
-		FEG.ReleaseRate = FEG_SPS[EG_EffRate(ccd->FRR)];
+		FEG.AttackRate = EG_EffRate(ccd->FAR);
+		FEG.Decay1Rate = EG_EffRate(ccd->FD1R);
+		FEG.Decay2Rate = EG_EffRate(ccd->FD2R);
+		FEG.ReleaseRate = EG_EffRate(ccd->FRR);
 	}
 	
 	void RegWrite(u32 offset, int size)
@@ -954,13 +991,7 @@ struct ChannelEx
 			if ((offset == 1 || size == 2) && ccd->KYONEX)
 			{
 				ccd->KYONEX=0;
-				for (ChannelEx& channel : Chans)
-				{
-					if (channel.ccd->KYONB)
-						channel.KEY_ON();
-					else
-						channel.KEY_OFF();
-				}
+				keyEvent = true;	// handled once per sample
 			}
 			break;
 
@@ -1188,8 +1219,7 @@ void ChannelEx::StreamStep()
 				if (CA >= loop.LSA)
 				{
 					loop.looped = 1;
-					CA = 0;
-					disable();
+					endSound();
 				}
 			}
 			else
@@ -1197,8 +1227,7 @@ void ChannelEx::StreamStep()
 				loop.looped = 1;
 				if constexpr (!LPCTL)
 				{
-					CA = 0;
-					disable();
+					endSound();	// this position can be read for one sample
 				}
 				else
 				{
@@ -1270,49 +1299,52 @@ void ChannelEx::Lfo::CalcPlfo()
 	plfo_step.full = plfo_scale[(u8)rv];
 }
 
+constexpr s32 AEG_SILENCE = 0x3C0;	// the voice stops at this level
+
 template<EGState state>
 void ChannelEx::AegStep()
 {
 	switch(state)
 	{
 	case EG_Attack:
-		if (AEG.AttackRate != 0)
+		if (AEG.GetValue() == 0)
 		{
-			AEG.val -= (((u64)AEG.val << AEG_ATTACK_SHIFT) / AEG.AttackRate) + 1;
-			if (AEG.GetValue() <= 0)
+			if (!ccd->LPSLNK)
 			{
-				if (!ccd->LPSLNK)
-				{
-					aeg_printf("[%d]AEG_step : Switching to EG_Decay1", ChannelNumber);
-					SetAegState(EG_Decay1);
-				}
-				AEG.SetValue(0);
+				aeg_printf("[%d]AEG_step : Switching to EG_Decay1", ChannelNumber);
+				SetAegState(EG_Decay1);
 			}
+		}
+		else if (AEG.AttackRate == 63)
+			AEG.SetValue(0);
+		else
+		{
+			const s32 level = AEG.GetValue();
+			AEG.SetValue(std::max(0, level + ((~level * (s32)egStep(AEG.AttackRate)) >> 4)));
 		}
 		break;
 	case EG_Decay1:
-		AEG.val += AEG.Decay1Rate;
 		if ((u32)AEG.GetValue() >= AEG.Decay2Value)
 		{
 			aeg_printf("[%d]AEG_step : Switching to EG_Decay2", ChannelNumber);
 			SetAegState(EG_Decay2);
+			break;
 		}
+		AEG.val += egStep(AEG.Decay1Rate) << EG_STEP_BITS;
+		if (AEG.GetValue() >= AEG_SILENCE)
+			stop();
 		break;
 	case EG_Decay2:
-		AEG.val += AEG.Decay2Rate;
-		if (AEG.GetValue() >= 0x3FF)
-		{
-			aeg_printf("[%d]AEG_step : Switching to EG_Release", ChannelNumber);
-			AEG.SetValue(0x3FF);
-			SetAegState(EG_Release);
-		}
+		AEG.val += egStep(AEG.Decay2Rate) << EG_STEP_BITS;
+		if (AEG.GetValue() >= AEG_SILENCE)
+			stop();
 		break;
 	case EG_Release: //only on key_off
-		AEG.val += AEG.ReleaseRate;
-		if (AEG.GetValue() >= 0x3FF)
+		AEG.val += egStep(AEG.ReleaseRate) << EG_STEP_BITS;
+		if (AEG.GetValue() >= AEG_SILENCE)
 		{
 			aeg_printf("[%d]AEG_step : EG_Release End @ %x", ChannelNumber, AEG.GetValue());
-			disable();
+			stop();
 		}
 		break;
 	}
@@ -1343,6 +1375,7 @@ void ChannelEx::FegStep()
 		target = ccd->FLV4;
 		break;
 	}
+	delta = egStep(delta) << EG_STEP_BITS;
 	target <<= EG_STEP_BITS;
 	if (FEG.value < target)
 	{
@@ -1363,34 +1396,6 @@ void ChannelEx::FegStep()
 		feg_printf("[%d]FEG_step : Switching to next state: %d Freq %d", ChannelNumber, (int)FEG.state + 1, target >> EG_STEP_BITS);
 		SetFegState((EGState)((int)FEG.state + 1));
 	}
-}
-
-static u32 CalcEgSteps(float t)
-{
-	const double eg_allsteps = 1024 * (1 << EG_STEP_BITS) - 1;
-
-	if (t < 0)
-		return 0;
-	if (t == 0)
-		return (u32)eg_allsteps;
-
-	//44.1*ms = samples
-	double scnt = 44.1 * t;
-	double steps = eg_allsteps / scnt;
-	return (u32)lround(steps);
-}
-static u32 CalcAttackEgSteps(float t)
-{
-	if (t < 0)
-		return 0;
-	if (t == 0)
-		return 1 << AEG_ATTACK_SHIFT;
-
-	//44.1*ms = samples
-	double scnt = 44.1 * t;
-	double factor = (1.0 / (1.0 - 1.0 / pow(0x280, 1.0 / scnt))) * (1 << AEG_ATTACK_SHIFT);
-
-	return (u32)lround(factor);
 }
 
 static void staticinitialise()
@@ -1451,17 +1456,6 @@ static void staticinitialise()
 	for (int i = 0; i < 256; i++)
 		tl_lut[i] = (s32)((1 << 15) / pow(2.0, i / 16.0));
 	//tl entries 256 to 1023 are 0
-
-	for (int i = 0; i < 64; i++)
-	{
-		AEG_ATT_SPS[i] = CalcAttackEgSteps(AEG_Attack_Time[i]);
-		AEG_DSR_SPS[i] = CalcEgSteps(AEG_DSR_Time[i]);
-		// The AEG range is 1024, while the FEG range is 8192.
-		// So decay times are x8 greater for FEG than AEG
-		// instead of x4 as mentioned in the doc.
-		// However it sounds better this way.
-		FEG_SPS[i] = AEG_DSR_SPS[i];
-	}
 
 	for (int s = 0; s < 8; s++)
 	{
@@ -1525,13 +1519,16 @@ void ReadCommonReg(u32 reg,bool byte)
 			
 			CommonData->LP = channel.loop.looped;
 			if (CommonData->AFSEL == 1)
-				WARN_LOG(AICA, "FEG monitor (AFSEL=1) not supported");
-			s32 aeg = channel.AEG.GetValue();
-			if (aeg > 0x3BF)
-				CommonData->EG = 0x1FFF;
+			{
+				CommonData->EG = channel.FEG.GetValue();
+				CommonData->SGC = channel.FEG.state;
+			}
 			else
-				CommonData->EG = aeg; //AEG is only 10 bits, FEG is 13 bits
-			CommonData->SGC = channel.AEG.state;
+			{
+				const s32 aeg = channel.AEG.GetValue();
+				CommonData->EG = aeg >= AEG_SILENCE ? 0x1FFF : aeg;	// AEG is only 10 bits, FEG is 13 bits
+				CommonData->SGC = channel.AEG.state;
+			}
 
 			if (!byte || reg == 0x2811)
 				channel.loop.looped = 0;
@@ -1675,6 +1672,8 @@ void serialize(Serializer& ser)
 	beep.serialize(ser);
 	ser << cdda_sector;
 	ser << cdda_index;
+	ser << keyEvent;
+	ser << egClock;
 	ser << (u32)midiSendBuffer.size();
 	for (u8 b : midiSendBuffer)
 		ser << b;
@@ -1683,6 +1682,7 @@ void serialize(Serializer& ser)
 void deserialize(Deserializer& deser)
 {
 	playing = 0;
+	fading = 0;
 	for (ChannelEx& channel : Chans)
 	{
 		channel.quiet = true;
@@ -1729,11 +1729,20 @@ void deserialize(Deserializer& deser)
 		deser >> channel.enabled;
 		if (channel.enabled)
 			playing |= 1ull << channel.ChannelNumber;
+		else if (channel.AEG.state != EG_Release && channel.AEG.GetValue() < AEG_SILENCE)
+			fading |= 1ull << channel.ChannelNumber;
 		channel.quiet = false;
 	}
 	beep.deserialize(deser);
 	deser >> cdda_sector;
 	deser >> cdda_index;
+	if (deser.version() >= Deserializer::V63)
+	{
+		deser >> keyEvent;
+		deser >> egClock;
+	}
+	else
+		keyEvent = false;
 	midiSendBuffer.clear();
 	u32 size;
 	deser >> size;

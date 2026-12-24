@@ -1222,6 +1222,88 @@ TEST_F(AicaArmTest, MidiOutputTest)
 	ASSERT_FALSE(flag());
 }
 
+// Envelope and end of a sound, as read on a Dreamcast
+TEST_F(AicaArmTest, VoiceTest)
+{
+	constexpr u32 V = 5 * 0x80;
+	u32 state, level;
+	const auto read = [&] {
+		const u32 r = readAicaReg<u32>(0x2810);
+		state = (r >> 13) & 3;
+		level = r & 0x1fff;
+	};
+	const auto run = [&](int samples) {
+		for (int i = 0; i < samples; i++)
+			timeStep();
+		read();
+	};
+	const auto start = [&](bool loop, u32 env1, u32 env2, u32 pitch = 0) {
+		writeAicaReg<u32>(V + 0x14, 0x1f);
+		writeAicaReg<u32>(V, 0x8000);
+		run(600);
+		ASSERT_EQ(0x1fffu, level);
+		writeAicaReg<u32>(V + 4, 0);
+		writeAicaReg<u32>(V + 8, 0);
+		writeAicaReg<u32>(V + 0xc, 1000);
+		writeAicaReg<u32>(V + 0x10, env1);
+		writeAicaReg<u32>(V + 0x14, env2);
+		writeAicaReg<u32>(V + 0x18, pitch);
+		writeAicaReg<u32>(V, 0xc080 | (loop ? 0x200 : 0));
+		timeStep();
+		read();
+	};
+	Arm7Enabled = false;
+	writeAicaReg<u8>(0x280d, 5);
+
+	// attack rate 48: 1/16 of the rest every second sample
+	start(true, 24, 0x1f | 15 << 10);
+	ASSERT_EQ(0x280u, level);
+	std::vector<u32> levels;
+	while (levels.size() < 6)
+	{
+		const u32 last = level;
+		run(1);
+		if (level != last)
+			levels.push_back(level);
+	}
+	ASSERT_EQ((std::vector<u32>{ 0x257, 0x231, 0x20d, 0x1ec, 0x1cd, 0x1b0 }), levels);
+
+	// decay 2 of rate 28: one level in 64 samples
+	start(true, 0x1f | 14 << 11, 0x1f | 15 << 10);
+	run(100);
+	ASSERT_EQ(2u, state);
+	const u32 before = level;
+	run(6400);
+	ASSERT_EQ(before + 100, level);
+
+	// rate 0 doesn't move, even at a high pitch
+	start(true, 0x1f, 0x1f | 14 << 10, 0x3800);
+	run(20000);
+	ASSERT_EQ(0u, level);
+
+	// the envelope goes on after the end of the sound
+	start(false, 0x1f, 0x1f);
+	run(1100);
+	ASSERT_EQ(2u, state);
+	ASSERT_EQ(0u, level);
+	ASSERT_EQ(0u, readAicaReg<u32>(0x2814));
+	// it can't start again without a key off
+	writeAicaReg<u32>(V, 0xc080);
+	run(10);
+	ASSERT_EQ(0u, readAicaReg<u32>(0x2814));
+	// off and on within a sample does nothing
+	writeAicaReg<u32>(V, 0x8080);
+	writeAicaReg<u32>(V, 0xc080);
+	run(10);
+	ASSERT_EQ(0u, readAicaReg<u32>(0x2814));
+	writeAicaReg<u32>(V, 0x8080);
+	run(5);
+	ASSERT_EQ(3u, state);
+	writeAicaReg<u32>(V, 0xc080);
+	run(10);
+	ASSERT_NE(0u, readAicaReg<u32>(0x2814));
+}
+
 TEST_F(AicaArmTest, InstructionCyclesTest)
 {
 	ASSERT_EQ(8, instructionCycles(0xe0810002));	// add r0, r1, r2
