@@ -1527,14 +1527,7 @@ void ReadCommonReg(u32 reg,bool byte)
 		break;
 	case 0x2814: //CA
 	case 0x2815: //CA
-		{
-			const ChannelEx& channel = Chans[CommonData->MSLC];
-			CommonData->CA = channel.CA;
-			// This helps VC 2K sport games, which don't detect the end of a sound when CA is too close to LEA.
-			// Not sure how real hw works but simple tests show it's difficult to get any CA higher than LEA-60 if not worse.
-			if (channel.loop.LEA > channel.loop.LSA && channel.loop.LEA > 3)
-				CommonData->CA = std::min(CommonData->CA, channel.loop.LEA - 3);
-		}
+		CommonData->CA = Chans[CommonData->MSLC].CA;
 		break;
 	}
 }

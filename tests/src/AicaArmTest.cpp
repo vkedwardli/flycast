@@ -1294,6 +1294,17 @@ TEST_F(AicaArmTest, VoiceTest)
 		ASSERT_EQ(expected, position());
 	}
 
+	// a sound can be seen at its end for one sample, and its KYONB stays set
+	start(false, 0x1f, 0x1f);
+	while (position() < 998)
+		timeStep();
+	for (u32 expected : { 999, 1000, 0, 0 })
+	{
+		timeStep();
+		ASSERT_EQ(expected, position());
+		ASSERT_EQ(0x4000u, readAicaReg<u32>(V) & 0x4000);
+	}
+
 	// the envelope goes on after the end of the sound
 	start(false, 0x1f, 0x1f);
 	run(1100);
