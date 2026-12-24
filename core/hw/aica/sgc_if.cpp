@@ -1161,7 +1161,8 @@ void ChannelEx::StreamStep()
 	fp_22_10 sp = step;
 	step.ip = 0;
 
-	while (sp.ip > 0)
+	// a voice that ends stays at position 0
+	while (sp.ip > 0 && enabled)
 	{
 		sp.ip--;
 
