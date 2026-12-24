@@ -1281,6 +1281,19 @@ TEST_F(AicaArmTest, VoiceTest)
 	run(20000);
 	ASSERT_EQ(0u, level);
 
+	// a loop start behind the loop end: from there on LSA - LEA is added once per sample
+	const auto position = [] { return readAicaReg<u32>(0x2814); };
+	start(true, 0x1f, 0x1f);
+	writeAicaReg<u32>(V + 8, 600);
+	writeAicaReg<u32>(V + 0xc, 300);
+	while (position() < 599)
+		timeStep();
+	for (u32 expected : { 600, 901, 1202, 1503 })
+	{
+		timeStep();
+		ASSERT_EQ(expected, position());
+	}
+
 	// the envelope goes on after the end of the sound
 	start(false, 0x1f, 0x1f);
 	run(1100);

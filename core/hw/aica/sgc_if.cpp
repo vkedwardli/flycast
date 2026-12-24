@@ -435,6 +435,7 @@ struct ChannelEx
 		u32 alignedLEA;
 
 		u8 looped;
+		bool active;	// the position has passed LSA
 	} loop;
 	
 	struct
@@ -806,6 +807,7 @@ struct ChannelEx
 		step.full = 0;
 
 		loop.looped = false;
+		loop.active = false;
 		adpcm.Reset(this);
 
 		(this->*StepStreamInitial)();
@@ -1193,12 +1195,13 @@ void ChannelEx::StreamStep()
 	fp_22_10 sp = step;
 	step.ip = 0;
 
+	bool jumped = false;
 	// a voice that ends stays at position 0
 	while (sp.ip > 0 && enabled)
 	{
 		sp.ip--;
 
-		u32 CA = this->CA + 1;
+		u32 CA = (this->CA + 1) & 0xffff;
 		const u32 lea = PCMS == ADPCM_STREAM ? loop.alignedLEA : loop.LEA;
 
 		if constexpr (LPSLNK)
@@ -1210,31 +1213,19 @@ void ChannelEx::StreamStep()
 			}
 		}
 
-		if (CA >= lea)
+		if (CA > loop.LSA)
+			loop.active = true;
+		if (CA >= lea && loop.active && !jumped)
 		{
-			if (loop.LSA > lea)
+			// Once per sample. If LSA > LEA the voice runs on through the memory.
+			loop.looped = true;
+			if constexpr (LPCTL)
 			{
-				// When LSA > LEA, aica won't stop when reaching LEA but will continue until LSA.
-				// It will then reset CA to 0 and stop playing, even for looping sounds.
-				if (CA >= loop.LSA)
-				{
-					loop.looped = 1;
-					endSound();
-				}
+				CA = (CA + loop.LSA - lea) & 0xffff;
+				jumped = true;
 			}
 			else
-			{
-				loop.looped = 1;
-				if constexpr (!LPCTL)
-				{
-					endSound();	// this position can be read for one sample
-				}
-				else
-				{
-					CA = loop.LSA;
-					key_printf("[%d]LPCTL : Looping LSA %x LEA %x AEG %x", ChannelNumber, loop.LSA, loop.LEA, AEG.GetValue());
-				}
-			}
+				endSound();	// this position can be read for one sample
 		}
 
 		this->CA = CA;
@@ -1651,6 +1642,7 @@ void serialize(Serializer& ser)
 		ser << channel.s0;
 		ser << channel.s1;
 		ser << channel.loop.looped;
+		ser << channel.loop.active;
 		ser << channel.adpcm.last_quant;
 		ser << channel.adpcm.loopstart_quant;
 		ser << channel.adpcm.loopstart_prev_sample;
@@ -1693,6 +1685,10 @@ void deserialize(Deserializer& deser)
 		deser >> channel.s0;
 		deser >> channel.s1;
 		deser >> channel.loop.looped;
+		if (deser.version() >= Deserializer::V63)
+			deser >> channel.loop.active;
+		else
+			channel.loop.active = channel.CA > channel.ccd->LSA;
 		channel.UpdateLoop();
 		deser >> channel.adpcm.last_quant;
 		deser >> channel.adpcm.loopstart_quant;
