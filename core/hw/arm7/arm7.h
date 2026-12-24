@@ -9,8 +9,6 @@ void term();
 void reset();
 void run(u32 samples);
 void enable(bool enabled);
-// Called when the arm interrupts the SH4 to make sure it has enough cycles to finish what it's doing.
-void avoidRaceCondition();
 u32 instructionCycles(u32 opcode);
 
 enum Arm7Reg

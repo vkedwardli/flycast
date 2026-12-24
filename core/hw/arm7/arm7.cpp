@@ -126,7 +126,6 @@ constexpr int SAMPLE = 512;
 constexpr int ACCESS = 8;		// a memory access, fetching an instruction included
 constexpr int INTERNAL = 4;		// a step without memory access
 constexpr int LAST_WRITE = 500;	// a write that ends later counts for the next sample
-static int runUntil;
 
 Timing timing;
 // Bit n: a voice or the DSP uses the sound memory at cycle 8n, or 8n + 4
@@ -289,7 +288,6 @@ static u64 rotateLeft(u64 v, int n) {
 
 static void runSample()
 {
-	runUntil = LAST_WRITE;
 	// Voice v uses the memory at cycle 8 + 8v, DSP step s at 64 + 4s
 	const u64 voices = rotateLeft(sgc::memoryUse(), 1);
 	const u64 evenSteps = rotateLeft(dsp::memoryUse(false), 8);
@@ -319,7 +317,7 @@ static void runSample()
 		access(t, 1);
 		if (passed)
 			spendTime(t, opcode);
-		if (t.now > runUntil)
+		if (t.now > LAST_WRITE)
 		{
 			// it ends in the next sample
 			t = before;
@@ -343,12 +341,6 @@ static void runSample()
 	timing.last -= SAMPLE;
 	timing.beforeLast -= SAMPLE;
 	timing.lineSince = std::max(timing.lineSince - SAMPLE, -SAMPLE);
-}
-
-// The time comes out of the next sample
-void avoidRaceCondition()
-{
-	runUntil = std::max(runUntil, timing.now + 100);
 }
 
 void run(u32 samples)
