@@ -515,6 +515,7 @@ void serialize(Serializer& ser)
 	ser << arm::e68k_reg_L;
 	ser << arm::e68k_reg_M;
 	ser << arm::e68k_inService;
+	ser << midiOutput;
 
 	ser.serialize(arm::arm_Reg, arm::RN_ARM_REG_COUNT - 1);	// Too lazy to create a new version and the scratch register is not used between blocks anyway
 	ser << arm::armIrqEnable;
@@ -562,9 +563,15 @@ void deserialize(Deserializer& deser)
 	deser >> arm::e68k_reg_L;
 	deser >> arm::e68k_reg_M;
 	if (deser.version() >= Deserializer::V63)
+	{
 		deser >> arm::e68k_inService;
+		deser >> midiOutput;
+	}
 	else
+	{
 		arm::e68k_inService = 0;
+		midiOutput = {};
+	}
 
 	deser.deserialize(arm::arm_Reg, arm::RN_ARM_REG_COUNT - 1);
 	deser >> arm::armIrqEnable;
