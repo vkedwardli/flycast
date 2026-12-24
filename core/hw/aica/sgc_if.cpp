@@ -726,8 +726,9 @@ struct ChannelEx
 
 	static void StepAll(SampleType& mixl, SampleType& mixr)
 	{
-		for (ChannelEx& channel : Chans)
-			channel.Step(mixl, mixr);
+		for (int v = 0; v < 64 && (playing >> v) != 0; v++)
+			if ((playing >> v) & 1)
+				Chans[v].Step(mixl, mixr);
 	}
 
 	void SetAegState(EGState newstate)
@@ -1747,7 +1748,7 @@ void deserialize(Deserializer& deser)
 u64 memoryUse()
 {
 	u64 use = 0;
-	for (int v = 0; v < 64; v++)
+	for (int v = 0; v < 64 && (playing >> v) != 0; v++)
 		if ((playing >> v) & 1)
 			use |= (u64)Chans[v].readsMemory() << v;
 	return use;
