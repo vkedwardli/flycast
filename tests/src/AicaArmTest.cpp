@@ -1180,5 +1180,25 @@ TEST_F(AicaArmTest, InterruptLevelTest)
 	ASSERT_EQ(-1, levelOf(0, TIMER_B_INT, TIMER_A_INT));
 	reset();
 }
+
+// Cycles of the AICA's clock, measured on a Dreamcast
+TEST_F(AicaArmTest, InstructionCyclesTest)
+{
+	ASSERT_EQ(8, instructionCycles(0xe0810002));	// add r0, r1, r2
+	ASSERT_EQ(12, instructionCycles(0xe0810312));	// add r0, r1, r2, lsl r3
+	ASSERT_EQ(20, instructionCycles(0xe5910000));	// ldr r0, [r1]
+	ASSERT_EQ(20, instructionCycles(0xe5d10000));	// ldrb r0, [r1]
+	ASSERT_EQ(16, instructionCycles(0xe5810000));	// str r0, [r1]
+	ASSERT_EQ(24, instructionCycles(0xeafffffe));	// b .
+	ASSERT_EQ(24, instructionCycles(0xe1010092));	// swp r0, r2, [r1]
+	ASSERT_EQ(8, instructionCycles(0xe10f0000));	// mrs r0, cpsr
+	ASSERT_EQ(8, instructionCycles(0xe129f000));	// msr cpsr_fc, r0
+	ASSERT_EQ(44, instructionCycles(0xe891001d));	// ldmia r1, {r0, r2-r4}
+	ASSERT_EQ(40, instructionCycles(0xe881001d));	// stmia r1, {r0, r2-r4}
+	arm_Reg[2].I = 5;
+	ASSERT_EQ(12, instructionCycles(0xe0000291));	// mul r0, r1, r2
+	arm_Reg[2].I = 0x12345678;
+	ASSERT_EQ(24, instructionCycles(0xe0000291));
+}
 }
 #endif

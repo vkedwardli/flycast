@@ -99,7 +99,6 @@ struct ArmOp
 	bool write_back = false;
 	Condition condition;
 	u8 flags = 0;
-	u8 cycles = 6;
 	bool spsr = false;
 	// For MSR
 	u8 psrMask = 0;

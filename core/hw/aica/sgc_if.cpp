@@ -410,6 +410,8 @@ enum PCMSType
 
 */
 
+static u64 playing;	// one bit per channel that is on
+
 struct ChannelEx
 {
 	static ChannelEx Chans[64];
@@ -592,14 +594,26 @@ struct ChannelEx
 	void disable()
 	{
 		enabled = false;
+		playing &= ~(1ull << ChannelNumber);
 		SetAegState(EG_Release);
 		AEG.SetValue(0x3FF);
 		CA = 0;
 	}
 
+	// Does it read the sound memory in this sample? PCM always does. For ADPCM 16 bits hold 4 samples,
+	// and the next 16 are read when the position comes close to them.
+	bool readsMemory() const
+	{
+		if (ccd->PCMS < ADPCM)
+			return true;
+		const u32 position = (((SA * 2 + CA) & 3) << 10) + step.fp;
+		return position + update_rate + 1024 >= 4 * 1024;
+	}
+
 	void enable()
 	{
 		enabled = true;
+		playing |= 1ull << ChannelNumber;
 	}
 
 	SampleType InterpolateSample()
@@ -1666,6 +1680,7 @@ void serialize(Serializer& ser)
 
 void deserialize(Deserializer& deser)
 {
+	playing = 0;
 	for (ChannelEx& channel : Chans)
 	{
 		channel.quiet = true;
@@ -1710,6 +1725,8 @@ void deserialize(Deserializer& deser)
 		deser >> channel.lfo.state;
 		channel.UpdateLFO(true);
 		deser >> channel.enabled;
+		if (channel.enabled)
+			playing |= 1ull << channel.ChannelNumber;
 		channel.quiet = false;
 	}
 	beep.deserialize(deser);
@@ -1724,6 +1741,15 @@ void deserialize(Deserializer& deser)
 		deser >> b;
 		midiSendBuffer.push_back(b);
 	}
+}
+
+u64 memoryUse()
+{
+	u64 use = 0;
+	for (int v = 0; v < 64; v++)
+		if ((playing >> v) & 1)
+			use |= (u64)Chans[v].readsMemory() << v;
+	return use;
 }
 
 } // namespace aica::sgc

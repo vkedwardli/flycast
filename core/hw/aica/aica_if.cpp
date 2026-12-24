@@ -521,7 +521,15 @@ void serialize(Serializer& ser)
 	ser << arm::armFiqEnable;
 	ser << arm::armMode;
 	ser << arm::Arm7Enabled;
-	ser << arm::arm7ClockTicks;
+	ser << arm::timing.now;
+	ser << arm::timing.last;
+	ser << arm::timing.beforeLast;
+	ser << arm::timing.lineSince;
+	ser << arm::timing.internal;
+	ser << arm::timing.offGrid;
+	ser << arm::timing.registerLoad;
+	ser << arm::timing.line;
+	ser << arm::timing.fiqEnabled;
 
 	dsp::state.serialize(ser);
 
@@ -563,7 +571,24 @@ void deserialize(Deserializer& deser)
 	deser >> arm::armFiqEnable;
 	deser >> arm::armMode;
 	deser >> arm::Arm7Enabled;
-	deser >> arm::arm7ClockTicks;
+	arm::timing = {};
+	if (deser.version() >= Deserializer::V63)
+	{
+		deser >> arm::timing.now;
+		deser >> arm::timing.last;
+		deser >> arm::timing.beforeLast;
+		deser >> arm::timing.lineSince;
+		deser >> arm::timing.internal;
+		deser >> arm::timing.offGrid;
+		deser >> arm::timing.registerLoad;
+		deser >> arm::timing.line;
+		deser >> arm::timing.fiqEnabled;
+	}
+	else
+	{
+		deser.skip<int>();	// arm7ClockTicks
+		arm::timing.fiqEnabled = arm::armFiqEnable;
+	}
 
 	dsp::state.deserialize(deser);
 

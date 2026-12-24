@@ -1,6 +1,8 @@
 #include "arm7.h"
 #include "arm_mem.h"
 #include "arm7_rec.h"
+#include "hw/aica/dsp.h"
+#include "hw/aica/sgc_if.h"
 
 namespace aica::arm
 {
@@ -17,10 +19,6 @@ namespace aica::arm
 
 #define reg arm_Reg
 #define armNextPC reg[R15_ARM_NEXT].I
-
-#define CPUUpdateTicksAccessSeq32(a) 1
-#define CPUUpdateTicksAccess32(a) 1
-#define CPUUpdateTicksAccess16(a) 1
 
 alignas(8) reg_pair arm_Reg[RN_ARM_REG_COUNT];
 
@@ -49,45 +47,319 @@ static void CPUUpdateFlags();
 static void CPUSoftwareInterrupt(int comment);
 static void CPUUndefinedException();
 
-//
-// ARM7 interpreter
-//
-int arm7ClockTicks;
-
-#if FEAT_AREC == DYNAREC_NONE
-
-static void runInterpreter(u32 CycleCount)
+// How long an instruction takes in cycles of the AICA's clock, 512 of which make one sample. Measured on a Dreamcast:
+// 8 for each memory access, fetching the instruction included. An internal cycle takes 8 while voices play, else 4.
+u32 instructionCycles(u32 opcode)
 {
-	if (!Arm7Enabled)
-		return;
+	constexpr u32 ACCESS = 8;
+	constexpr u32 INTERNAL = 4;
+	constexpr u32 JUMP = 2 * ACCESS;	// two more instructions are fetched
+	const bool load = opcode & (1 << 20);
+	const bool toPC = (opcode & 0xf000) == 0xf000;
 
-	arm7ClockTicks -= CycleCount;
-	while (arm7ClockTicks < 0)
+	switch ((opcode >> 25) & 7)
 	{
-		if (reg[INTR_PEND].I)
-			CPUFiq();
-
-		reg[15].I = armNextPC + 8;
-
-		int& clockTicks = arm7ClockTicks;
-		#include "arm-new.h"
+	case 0:
+	case 1:
+		if ((opcode & 0x0fc000f0) == 0x00000090)	// MUL, MLA: 8 bits of the multiplier per cycle
+		{
+			u32 rs = reg[(opcode >> 8) & 15].I;
+			if ((s32)rs < 0)
+				rs = ~rs;
+			return ACCESS + INTERNAL * (1 + (rs > 0xff) + (rs > 0xffff) + (rs > 0xffffff) + ((opcode >> 21) & 1));
+		}
+		if ((opcode & 0x0fb00ff0) == 0x01000090)	// SWP
+			return 3 * ACCESS;
+		{
+			const bool noResult = (opcode & 0x01800000) == 0x01000000;	// comparisons, MRS and MSR
+			const bool shiftByReg = (opcode & 0x02000010) == 0x00000010;
+			return ACCESS + (shiftByReg ? INTERNAL : 0) + (toPC && !noResult ? JUMP : 0);
+		}
+	case 2:	// LDR, STR
+	case 3:
+		return 2 * ACCESS + (load ? INTERNAL + (toPC ? JUMP : 0) : 0);
+	case 4:	// LDM, STM
+		{
+			const u32 regs = cpuBitsSet[opcode & 0xff] + cpuBitsSet[(opcode >> 8) & 0xff];
+			return (regs + 1) * ACCESS + (load ? INTERNAL + ((opcode & 0x8000) ? JUMP : 0) : 0);
+		}
+	default:	// B, BL, SWI
+		return ACCESS + JUMP;
 	}
 }
 
+// Executes one instruction. reg[15] must be its address + 8, armNextPC its address + 4.
+static void execute(u32 opcode)
+{
+#define NO_OPCODE_READ
+#ifndef _MSC_VER
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-but-set-variable"
+#endif
+#include "arm-new.h"
+#ifndef _MSC_VER
+#pragma GCC diagnostic pop
+#endif
+#undef NO_OPCODE_READ
+}
+
+// Bit n: the condition is met when NZCV is n
+constexpr u16 conditions[16] = {
+	0xf0f0, 0x0f0f,		// EQ, NE
+	0xcccc, 0x3333,		// CS, CC
+	0xff00, 0x00ff,		// MI, PL
+	0xaaaa, 0x5555,		// VS, VC
+	0x0c0c, 0xf3f3,		// HI, LS
+	0xaa55, 0x55aa,		// GE, LT
+	0x0a05, 0xf5fa,		// GT, LE
+	0xffff, 0x0000		// AL, never
+};
+
+static bool conditionPassed(u32 opcode) {
+	return (conditions[opcode >> 28] >> reg[RN_PSR_FLAGS].FLG.NZCV) & 1;
+}
+
+//
+// The time instructions take, in cycles of which 512 make one sample. All of this was measured on a Dreamcast.
+//
+constexpr int SAMPLE = 512;
+constexpr int ACCESS = 8;		// a memory access, fetching an instruction included
+constexpr int INTERNAL = 4;		// a step without memory access
+constexpr int LAST_WRITE = 500;	// a write that ends later counts for the next sample
+static int runUntil;
+
+Timing timing;
+// Bit n: a voice or the DSP uses the sound memory at cycle 8n, or 8n + 4
+static u64 busySlots[2];
+
+// An internal step that ends right at the end of a sample takes longer if the accesses were off the 8 cycle grid
+static inline void waitAfterInternal(Timing& t)
+{
+	if (t.internal && t.offGrid && !t.registerLoad && (t.now == 0 || t.now == SAMPLE))
+		t.now += 4;
+}
+
+static bool slotBusy(int now) {
+	return (busySlots[(now >> 2) & 1] >> ((now >> 3) & 63)) & 1;
+}
+
+static void accessAt(Timing& t, int now, bool toRegister)
+{
+	t.beforeLast = t.last;
+	t.last = now;
+	t.offGrid = now & 7;
+	t.registerLoad = toRegister;
+	t.internal = false;
+	t.now = now + ACCESS;
+}
+
+// An access near the start or the end of a sample, or one that has to wait
+static void slowAccess(Timing& t, bool toRegister)
+{
+	waitAfterInternal(t);
+	int now = t.now;
+	// Voices and the DSP go first. If they take every slot, go on after a whole sample.
+	for (const int last = now + SAMPLE; ; now += 4)
+	{
+		// an access can't cross the end of a sample
+		if (now < 0 && now + ACCESS > 0)
+			now = 0;
+		else if (now < SAMPLE && now + ACCESS > SAMPLE)
+			now = SAMPLE;
+		if (toRegister || now >= last || !slotBusy(now))
+			break;
+	}
+	accessAt(t, now, toRegister);
+}
+
+static inline void access(Timing& t, int count, bool toRegister = false)
+{
+	for (; count > 0; count--)
+	{
+		if (t.now > 0 && t.now <= SAMPLE - ACCESS && (toRegister || !slotBusy(t.now)))
+			accessAt(t, t.now, toRegister);
+		else
+			slowAccess(t, toRegister);
+	}
+}
+
+static inline void internal(Timing& t, int count)
+{
+	for (; count > 0; count--)
+	{
+		waitAfterInternal(t);
+		t.beforeLast = t.last;
+		t.last = t.now;
+		t.internal = true;
+		t.now += INTERNAL;
+	}
+}
+
+// MUL, MLA and SWP: interrupts are seen one step later
+static inline void hiddenStep(Timing& t)
+{
+	t.beforeLast = t.last;
+	t.last = t.now;
+}
+
+static u32 dataAddress(u32 opcode)
+{
+	const u32 rn = (opcode >> 16) & 15;
+	u32 addr = reg[rn].I;
+	if (((opcode >> 25) & 7) == 4 || !(opcode & (1 << 24)))	// LDM, STM, post-indexed
+		return addr;
+	u32 offset = opcode & 0xfff;
+	if (opcode & (1 << 25))
+		offset = (opcode & 0x60) == 0 ? reg[opcode & 15].I << ((opcode >> 7) & 31) : 0;
+	return (opcode & (1 << 23)) ? addr + offset : addr - offset;
+}
+
+// Everything after the fetch of an instruction whose condition is met
+static inline void spendTime(Timing& t, u32 opcode)
+{
+	const bool load = opcode & (1 << 20);
+	const bool toPC = (opcode & 0xf000) == 0xf000;
+
+	switch ((opcode >> 25) & 7)
+	{
+	case 0:
+		if ((opcode & 0x90) == 0x90)
+		{
+			if ((opcode & 0x0fc000f0) == 0x00000090)		// MUL, MLA: 8 bits of the multiplier per step
+			{
+				u32 rs = reg[(opcode >> 8) & 15].I;
+				if ((s32)rs < 0)
+					rs = ~rs;
+				internal(t, 1 + (rs > 0xff) + (rs > 0xffff) + (rs > 0xffffff));
+				hiddenStep(t);
+				break;
+			}
+			if ((opcode & 0x0fb00ff0) == 0x01000090)		// SWP
+			{
+				access(t, 2);
+				hiddenStep(t);
+				break;
+			}
+		}
+		if (opcode & 0x10)		// shift by register
+			internal(t, 1);
+		[[fallthrough]];
+	case 1:
+		if (toPC && (opcode & 0x01800000) != 0x01000000)	// not for comparisons, MRS and MSR
+			access(t, 2);
+		break;
+	case 2:	// LDR, STR
+	case 3:
+		{
+			const u32 addr = dataAddress(opcode) & 0x00ffffff;
+			const bool toRegister = addr >= 0x00800000;
+			if (toRegister && (addr & 0x7fff) >= 0x2c00 && (addr & 0x7fff) < 0x3000)
+			{
+				// reset and interrupt registers are faster
+				internal(t, 1);
+				break;
+			}
+			access(t, 1, toRegister);
+			if (load)
+			{
+				internal(t, 1);
+				if (toPC)
+					access(t, 2);
+			}
+		}
+		break;
+	case 4:	// LDM, STM
+		access(t, cpuBitsSet[opcode & 0xff] + cpuBitsSet[(opcode >> 8) & 0xff], (dataAddress(opcode) & 0x00800000) != 0);
+		if (load)
+		{
+			internal(t, 1);
+			if (opcode & 0x8000)
+				access(t, 2);
+		}
+		break;
+	default:	// B, BL, SWI: two more instructions are fetched
+		access(t, 2);
+		break;
+	}
+}
+
+static u64 rotateLeft(u64 v, int n) {
+	return (v << n) | (v >> (64 - n));
+}
+
+static void runSample()
+{
+	runUntil = LAST_WRITE;
+	// Voice v uses the memory at cycle 8 + 8v, DSP step s at 64 + 4s
+	const u64 voices = rotateLeft(sgc::memoryUse(), 1);
+	const u64 evenSteps = rotateLeft(dsp::memoryUse(false), 8);
+	const u64 oddSteps = rotateLeft(dsp::memoryUse(true), 8);
+	// Near the end of a sample some steps take a second slot: 109 at 0, 110 and 113 at 500, 111 at 504
+	busySlots[0] = voices | evenSteps | ((oddSteps >> 62) & 1) | (oddSteps & (1ull << 63));
+	busySlots[1] = oddSteps | ((evenSteps >> 1) & (1ull << 62)) | ((oddSteps & 1) << 62);
+	Timing t = timing;
+	if (e68k_out != t.line)
+	{
+		t.line = e68k_out;
+		t.lineSince = 0;
+	}
+	for (;;)
+	{
+		if (t.line && t.fiqEnabled && t.beforeLast >= t.lineSince + 8)
+		{
+			CPUFiq();
+			access(t, 3);
+			t.fiqEnabled = false;
+			continue;
+		}
+		const u32 pc = armNextPC;
+		const u32 opcode = *(u32 *)&aica_ram[pc & (ARAM_MASK & ~3)];
+		const Timing before = t;
+		const bool passed = conditionPassed(opcode);
+		access(t, 1);
+		if (passed)
+			spendTime(t, opcode);
+		if (t.now > runUntil)
+		{
+			// it ends in the next sample
+			t = before;
+			break;
+		}
+		t.fiqEnabled = armFiqEnable;	// a change takes effect one instruction later
+		reg[15].I = pc + 8;
+		armNextPC = pc + 4;
+		if (passed)
+		{
+			execute((opcode & 0x0fffffff) | 0xe0000000);
+			if (e68k_out != t.line)
+			{
+				t.line = e68k_out;
+				t.lineSince = t.now;
+			}
+		}
+	}
+	timing = t;
+	timing.now -= SAMPLE;
+	timing.last -= SAMPLE;
+	timing.beforeLast -= SAMPLE;
+	timing.lineSince = std::max(timing.lineSince - SAMPLE, -SAMPLE);
+}
+
+// The time comes out of the next sample
 void avoidRaceCondition()
 {
-	arm7ClockTicks = std::min(arm7ClockTicks, -50);
+	runUntil = std::max(runUntil, timing.now + 100);
 }
 
 void run(u32 samples)
 {
 	for (u32 i = 0; i < samples; i++)
 	{
-		runInterpreter(ARM_CYCLES_PER_SAMPLE);
+		if (Arm7Enabled)
+			runSample();
 		timeStep();
 	}
 }
-#endif
 
 void staticInit()
 {
@@ -296,6 +568,7 @@ void reset()
 	e68k_inService = 0;
 
 	Arm7Enabled = false;
+	timing = {};
 	// clean registers
 	memset(&arm_Reg[0], 0, sizeof(arm_Reg));
 
@@ -363,23 +636,10 @@ void update_armintc()
 namespace recompiler {
 
 //Emulate a single arm op, passed in opcode
-
 void DYNACALL interpret(u32 opcode)
 {
-	u32 clockTicks = 0;
-
-#define NO_OPCODE_READ
-#ifndef _MSC_VER
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wunused-but-set-variable"
-#endif
-#include "arm-new.h"
-#ifndef _MSC_VER
-#pragma GCC diagnostic pop
-#endif
-#undef NO_OPCODE_READ
-
-	reg[CYCL_CNT].I -= clockTicks;
+	reg[CYCL_CNT].I -= instructionCycles(opcode);
+	execute(opcode);
 }
 
 template<u32 Pd>

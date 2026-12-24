@@ -372,7 +372,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
         {\
@@ -405,7 +404,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
         {\
@@ -443,7 +441,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
         {\
@@ -474,7 +471,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
         {\
@@ -490,7 +486,6 @@
   case BASE+1:\
     {\
        /* OP Rd,Rb,Rm LSL Rs */\
-      clockTicks++;\
       int base = (opcode >> 16) & 0x0F;\
       int shift = reg[(opcode >> 8)&15].B.B0;\
       reg[15].I += 4;\
@@ -514,7 +509,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
         {\
@@ -530,7 +524,6 @@
   case BASE+3:\
     {\
        /* OP Rd,Rb,Rm LSR Rs */ \
-      clockTicks++;\
       int base = (opcode >> 16) & 0x0F;\
       int shift = reg[(opcode >> 8)&15].B.B0;\
       reg[15].I += 4;\
@@ -554,7 +547,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
        {\
@@ -570,7 +562,6 @@
   case BASE+5:\
     {\
        /* OP Rd,Rb,Rm ASR Rs */ \
-      clockTicks++;\
       int base = (opcode >> 16) & 0x0F;\
       int shift = reg[(opcode >> 8)&15].B.B0;\
       reg[15].I += 4;\
@@ -596,7 +587,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
         {\
@@ -612,7 +602,6 @@
   case BASE+7:\
     {\
        /* OP Rd,Rb,Rm ROR Rs */\
-      clockTicks++;\
       int base = (opcode >> 16) & 0x0F;\
       int shift = reg[(opcode >> 8)&15].B.B0;\
       reg[15].I += 4;\
@@ -635,7 +624,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
         {\
@@ -679,7 +667,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
         {\
@@ -712,7 +699,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
           reg[15].I &= 0xFFFFFFFC;\
@@ -742,7 +728,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
           reg[15].I &= 0xFFFFFFFC;\
@@ -777,7 +762,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
           reg[15].I &= 0xFFFFFFFC;\
@@ -805,7 +789,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
           reg[15].I &= 0xFFFFFFFC;\
@@ -819,7 +802,6 @@
   case BASE+1:\
     {\
        /* OP Rd,Rb,Rm LSL Rs */\
-      clockTicks++;\
       int shift = reg[(opcode >> 8)&15].B.B0;\
       reg[15].I += 4;\
       int dest = (opcode>>12) & 15;\
@@ -842,7 +824,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
           reg[15].I &= 0xFFFFFFFC;\
@@ -856,7 +837,6 @@
   case BASE+3:\
     {\
        /* OP Rd,Rb,Rm LSR Rs */ \
-      clockTicks++;\
       int shift = reg[(opcode >> 8)&15].B.B0;\
       reg[15].I += 4;\
       int dest = (opcode>>12) & 15;\
@@ -879,7 +859,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
           reg[15].I &= 0xFFFFFFFC;\
@@ -893,7 +872,6 @@
   case BASE+5:\
     {\
        /* OP Rd,Rb,Rm ASR Rs */ \
-      clockTicks++;\
       int shift = reg[(opcode >> 8)&15].B.B0;\
       reg[15].I += 4;\
       int dest = (opcode>>12) & 15;\
@@ -918,7 +896,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
           reg[15].I &= 0xFFFFFFFC;\
@@ -932,7 +909,6 @@
   case BASE+7:\
     {\
        /* OP Rd,Rb,Rm ROR Rs */\
-      clockTicks++;\
       int shift = reg[(opcode >> 8)&15].B.B0;\
       reg[15].I += 4;\
       int dest = (opcode>>12) & 15;\
@@ -954,7 +930,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
           reg[15].I &= 0xFFFFFFFC;\
@@ -995,7 +970,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
           reg[15].I &= 0xFFFFFFFC;\
@@ -1025,7 +999,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
           reg[15].I &= 0xFFFFFFFC;\
@@ -1053,7 +1026,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
           reg[15].I &= 0xFFFFFFFC;\
@@ -1083,7 +1055,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
         {\
@@ -1113,7 +1084,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
 		{\
@@ -1129,7 +1099,6 @@
   case BASE+1:\
     {\
       /* OP Rd,Rb,Rm LSL Rs */\
-      clockTicks++;\
       int base = (opcode >> 16) & 0x0F;\
       int shift = reg[(opcode >> 8)&15].B.B0;\
       reg[15].I += 4;\
@@ -1148,7 +1117,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
         {\
@@ -1164,7 +1132,6 @@
   case BASE+3:\
     {\
       /* OP Rd,Rb,Rm LSR Rs */\
-      clockTicks++;\
       int base = (opcode >> 16) & 0x0F;\
       int shift = reg[(opcode >> 8)&15].B.B0;\
       reg[15].I += 4;\
@@ -1183,7 +1150,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
 		{\
@@ -1199,7 +1165,6 @@
   case BASE+5:\
     {\
       /* OP Rd,Rb,Rm ASR Rs */\
-      clockTicks++;\
       int base = (opcode >> 16) & 0x0F;\
       int shift = reg[(opcode >> 8)&15].B.B0;\
       reg[15].I += 4;\
@@ -1220,7 +1185,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
        {\
@@ -1236,7 +1200,6 @@
   case BASE+7:\
     {\
       /* OP Rd,Rb,Rm ROR Rs */\
-      clockTicks++;\
       int base = (opcode >> 16) & 0x0F;\
       int shift = reg[(opcode >> 8)&15].B.B0;\
       reg[15].I += 4;\
@@ -1256,7 +1219,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
         {\
@@ -1297,7 +1259,6 @@
         OPCODE2\
         /* todo */\
         if(opcode & 0x00100000) {\
-          clockTicks++;\
           CPUSwitchMode(reg[17].I & 0x1f, false);\
         }\
         {\
@@ -1317,8 +1278,6 @@
 	  armNextPC += 4;
 	#endif
 #endif
-
-  clockTicks += 6;
 
   int cond = opcode >> 28;
   int opcode_hash=((opcode>>16)&0xFF0) | ((opcode>>4)&0x0F);
@@ -1388,7 +1347,8 @@
       break;
     }
   }
-  
+
+
 if(cond_res) {
   switch(opcode_hash) {
     LOGICAL_DATA_OPCODE_WITHOUT_base(OP_AND,  OP_AND, 0x000);
@@ -1400,16 +1360,6 @@ if(cond_res) {
       int mult = (opcode & 0x0F);
       u32 rs = reg[(opcode >> 8) & 0x0F].I;
       reg[dest].I = reg[mult].I * rs;
-      if(((s32)rs)<0)
-        rs = ~rs;
-      if((rs & 0xFFFFFF00) == 0)
-        clockTicks += 2;
-      else if ((rs & 0xFFFF0000) == 0)
-        clockTicks += 3;
-      else if ((rs & 0xFF000000) == 0)
-        clockTicks += 4;
-      else
-        clockTicks += 5;
     }
     break;
   case 0x019:
@@ -1421,16 +1371,6 @@ if(cond_res) {
       reg[dest].I = reg[mult].I * rs;
       N_FLAG = (reg[dest].I & 0x80000000) ? true : false;
       Z_FLAG = (reg[dest].I) ? false : true;
-      if(((s32)rs)<0)
-        rs = ~rs;
-      if((rs & 0xFFFFFF00) == 0)
-        clockTicks += 2;
-      else if ((rs & 0xFFFF0000) == 0)
-        clockTicks += 3;
-      else if ((rs & 0xFF000000) == 0)
-        clockTicks += 4;
-      else
-        clockTicks += 5;
     }
     break;
 	/*
@@ -1442,7 +1382,6 @@ if(cond_res) {
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I;
       int offset = reg[opcode & 0x0F].I;
-      clockTicks += 4 + CPUUpdateTicksAccess16(address);
       CPUWriteHalfWord(address, reg[dest].W.W0);
       address -= offset;
       reg[base].I = address;
@@ -1456,7 +1395,6 @@ if(cond_res) {
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I;
       int offset = (opcode & 0x0F) | ((opcode >> 4) & 0xF0);
-      clockTicks += 4 + CPUUpdateTicksAccess16(address);
       CPUWriteHalfWord(address, reg[dest].W.W0);
       address -= offset;
       reg[base].I = address;
@@ -1470,7 +1408,6 @@ if(cond_res) {
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I;
       int offset = reg[opcode & 0x0F].I;
-      clockTicks += 4 + CPUUpdateTicksAccess16(address);
       CPUWriteHalfWord(address, reg[dest].W.W0);
       address += offset;
       reg[base].I = address;
@@ -1484,7 +1421,6 @@ if(cond_res) {
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I;
       int offset = (opcode & 0x0F) | ((opcode >> 4) & 0xF0);
-      clockTicks += 4 + CPUUpdateTicksAccess16(address);
       CPUWriteHalfWord(address, reg[dest].W.W0);
       address += offset;
       reg[base].I = address;
@@ -1496,7 +1432,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I - reg[opcode & 0x0F].I;
-      clockTicks += 4 + CPUUpdateTicksAccess16(address);
       CPUWriteHalfWord(address, reg[dest].W.W0);
     }
     break;
@@ -1506,7 +1441,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I - reg[opcode & 0x0F].I;
-      clockTicks += 4 + CPUUpdateTicksAccess16(address);
       CPUWriteHalfWord(address, reg[dest].W.W0);
       reg[base].I = address;
     }
@@ -1517,7 +1451,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I - ((opcode & 0x0F)|((opcode>>4)&0xF0));
-      clockTicks += 4 + CPUUpdateTicksAccess16(address);
       CPUWriteHalfWord(address, reg[dest].W.W0);
     }
     break;
@@ -1527,7 +1460,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I - ((opcode & 0x0F)|((opcode>>4)&0xF0));
-      clockTicks += 4 + CPUUpdateTicksAccess16(address);
       CPUWriteHalfWord(address, reg[dest].W.W0);
       reg[base].I = address;
     }
@@ -1538,7 +1470,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I + reg[opcode & 0x0F].I;
-      clockTicks += 4 + CPUUpdateTicksAccess16(address);
       CPUWriteHalfWord(address, reg[dest].W.W0);
     }
     break;
@@ -1548,7 +1479,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I + reg[opcode & 0x0F].I;
-      clockTicks += 4 + CPUUpdateTicksAccess16(address);
       CPUWriteHalfWord(address, reg[dest].W.W0);
       reg[base].I = address;
     }
@@ -1559,7 +1489,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I + ((opcode & 0x0F)|((opcode>>4)&0xF0));
-      clockTicks += 4 + CPUUpdateTicksAccess16(address);
       CPUWriteHalfWord(address, reg[dest].W.W0);
     }
     break;
@@ -1569,7 +1498,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I + ((opcode & 0x0F)|((opcode>>4)&0xF0));
-      clockTicks += 4 + CPUUpdateTicksAccess16(address);
       CPUWriteHalfWord(address, reg[dest].W.W0);
       reg[base].I = address;
     }
@@ -1582,7 +1510,6 @@ if(cond_res) {
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I;
       int offset = reg[opcode & 0x0F].I;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = CPUReadHalfWord(address);
       if(dest != base) {
         address -= offset;
@@ -1598,7 +1525,6 @@ if(cond_res) {
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I;
       int offset = (opcode & 0x0F) | ((opcode >> 4) & 0xF0);
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = CPUReadHalfWord(address);
       if(dest != base) {
         address -= offset;
@@ -1614,7 +1540,6 @@ if(cond_res) {
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I;
       int offset = reg[opcode & 0x0F].I;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = CPUReadHalfWord(address);
       if(dest != base) {
         address += offset;
@@ -1630,7 +1555,6 @@ if(cond_res) {
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I;
       int offset = (opcode & 0x0F) | ((opcode >> 4) & 0xF0);
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = CPUReadHalfWord(address);
       if(dest != base) {
         address += offset;
@@ -1644,7 +1568,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I - reg[opcode & 0x0F].I;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = CPUReadHalfWord(address);
     }
     break;
@@ -1654,7 +1577,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I - reg[opcode & 0x0F].I;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = CPUReadHalfWord(address);
       if(dest != base)
         reg[base].I = address;
@@ -1666,7 +1588,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I - ((opcode & 0x0F)|((opcode>>4)&0xF0));
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = CPUReadHalfWord(address);
     }
     break;
@@ -1676,7 +1597,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I - ((opcode & 0x0F)|((opcode>>4)&0xF0));
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = CPUReadHalfWord(address);
       if(dest != base)
         reg[base].I = address;
@@ -1688,7 +1608,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I + reg[opcode & 0x0F].I;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = CPUReadHalfWord(address);
     }
     break;
@@ -1698,7 +1617,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I + reg[opcode & 0x0F].I;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = CPUReadHalfWord(address);
       if(dest != base)
         reg[base].I = address;
@@ -1710,7 +1628,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I + ((opcode & 0x0F)|((opcode>>4)&0xF0));
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = CPUReadHalfWord(address);
     }
     break;
@@ -1720,7 +1637,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I + ((opcode & 0x0F)|((opcode>>4)&0xF0));
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = CPUReadHalfWord(address);
       if(dest != base)
         reg[base].I = address;
@@ -1734,7 +1650,6 @@ if(cond_res) {
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I;
       int offset = reg[opcode & 0x0F].I;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = (s8)CPUReadByte(address);
       if(dest != base) {
         address -= offset;
@@ -1750,7 +1665,6 @@ if(cond_res) {
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I;
       int offset = (opcode & 0x0F) | ((opcode >> 4) & 0xF0);
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = (s8)CPUReadByte(address);
       if(dest != base) {
         address -= offset;
@@ -1766,7 +1680,6 @@ if(cond_res) {
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I;
       int offset = reg[opcode & 0x0F].I;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = (s8)CPUReadByte(address);
       if(dest != base) {
         address += offset;
@@ -1782,7 +1695,6 @@ if(cond_res) {
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I;
       int offset = (opcode & 0x0F) | ((opcode >> 4) & 0xF0);
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = (s8)CPUReadByte(address);
       if(dest != base) {
         address += offset;
@@ -1796,7 +1708,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I - reg[opcode & 0x0F].I;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = (s8)CPUReadByte(address);
     }
     break;
@@ -1806,7 +1717,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I - reg[opcode & 0x0F].I;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = (s8)CPUReadByte(address);
       if(dest != base)
         reg[base].I = address;
@@ -1818,7 +1728,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I - ((opcode & 0x0F)|((opcode>>4)&0xF0));
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = (s8)CPUReadByte(address);
     }
     break;
@@ -1828,7 +1737,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I - ((opcode & 0x0F)|((opcode>>4)&0xF0));
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = (s8)CPUReadByte(address);
       if(dest != base)
         reg[base].I = address;
@@ -1840,7 +1748,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I + reg[opcode & 0x0F].I;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = (s8)CPUReadByte(address);
     }
     break;
@@ -1850,7 +1757,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I + reg[opcode & 0x0F].I;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = (s8)CPUReadByte(address);
       if(dest != base)
         reg[base].I = address;
@@ -1862,7 +1768,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I + ((opcode & 0x0F)|((opcode>>4)&0xF0));
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = (s8)CPUReadByte(address);
     }
     break;
@@ -1872,7 +1777,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I + ((opcode & 0x0F)|((opcode>>4)&0xF0));
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = (s8)CPUReadByte(address);
       if(dest != base)
         reg[base].I = address;
@@ -1886,7 +1790,6 @@ if(cond_res) {
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I;
       int offset = reg[opcode & 0x0F].I;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = (s16)CPUReadHalfWordSigned(address);
       if(dest != base) {
         address -= offset;
@@ -1902,7 +1805,6 @@ if(cond_res) {
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I;
       int offset = (opcode & 0x0F) | ((opcode >> 4) & 0xF0);
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = (s16)CPUReadHalfWordSigned(address);
       if(dest != base) {
         address -= offset;
@@ -1918,7 +1820,6 @@ if(cond_res) {
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I;
       int offset = reg[opcode & 0x0F].I;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = (s16)CPUReadHalfWordSigned(address);
       if(dest != base) {
         address += offset;
@@ -1934,7 +1835,6 @@ if(cond_res) {
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I;
       int offset = (opcode & 0x0F) | ((opcode >> 4) & 0xF0);
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = (s16)CPUReadHalfWordSigned(address);
       if(dest != base) {
         address += offset;
@@ -1948,7 +1848,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I - reg[opcode & 0x0F].I;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = (s16)CPUReadHalfWordSigned(address);
     }
     break;
@@ -1958,7 +1857,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I - reg[opcode & 0x0F].I;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = (s16)CPUReadHalfWordSigned(address);
       if(dest != base)
         reg[base].I = address;
@@ -1970,7 +1868,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I - ((opcode & 0x0F)|((opcode>>4)&0xF0));
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = (s16)CPUReadHalfWordSigned(address);
     }
     break;
@@ -1980,7 +1877,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I - ((opcode & 0x0F)|((opcode>>4)&0xF0));
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = (s16)CPUReadHalfWordSigned(address);
       if(dest != base)
         reg[base].I = address;
@@ -1992,7 +1888,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I + reg[opcode & 0x0F].I;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = (s16)CPUReadHalfWordSigned(address);
     }
     break;
@@ -2002,7 +1897,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I + reg[opcode & 0x0F].I;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = (s16)CPUReadHalfWordSigned(address);
       if(dest != base)
         reg[base].I = address;
@@ -2014,7 +1908,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I + ((opcode & 0x0F)|((opcode>>4)&0xF0));
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = (s16)CPUReadHalfWordSigned(address);
     }
     break;
@@ -2024,7 +1917,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 0x0F;
       int dest = (opcode >> 12) & 0x0F;
       u32 address = reg[base].I + ((opcode & 0x0F)|((opcode>>4)&0xF0));
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
       reg[dest].I = (s16)CPUReadHalfWordSigned(address);
       if(dest != base)
         reg[base].I = address;
@@ -2039,16 +1931,6 @@ if(cond_res) {
       int mult = (opcode & 0x0F);
       u32 rs = reg[(opcode >> 8) & 0x0F].I;
       reg[dest].I = reg[mult].I * rs + reg[(opcode>>12)&0x0f].I;
-      if(((s32)rs)<0)
-        rs = ~rs;
-      if((rs & 0xFFFFFF00) == 0)
-        clockTicks += 3;
-      else if ((rs & 0xFFFF0000) == 0)
-        clockTicks += 4;
-      else if ((rs & 0xFF000000) == 0)
-        clockTicks += 5;
-      else
-        clockTicks += 6;
     }
     break;
   case 0x039:
@@ -2060,16 +1942,6 @@ if(cond_res) {
       reg[dest].I = reg[mult].I * rs + reg[(opcode>>12)&0x0f].I;
       N_FLAG = (reg[dest].I & 0x80000000) ? true : false;
       Z_FLAG = (reg[dest].I) ? false : true;
-      if(((s32)rs)<0)
-        rs = ~rs;
-      if((rs & 0xFFFFFF00) == 0)
-        clockTicks += 3;
-      else if ((rs & 0xFFFF0000) == 0)
-        clockTicks += 4;
-      else if ((rs & 0xFF000000) == 0)
-        clockTicks += 5;
-      else
-        clockTicks += 6;
     }
     break;
     ARITHMETIC_DATA_OPCODE(OP_SUB,  OP_SUB, 0x040);
@@ -2088,14 +1960,6 @@ if(cond_res) {
       u64 uTemp = ((u64)umult)*((u64)usource);
       reg[destLo].I = (u32)uTemp;
       reg[destHi].I = (u32)(uTemp >> 32);
-      if ((usource & 0xFFFFFF00) == 0)
-        clockTicks += 2;
-      else if ((usource & 0xFFFF0000) == 0)
-        clockTicks += 3;
-      else if ((usource & 0xFF000000) == 0)
-        clockTicks += 4;
-      else
-        clockTicks += 5;
     }
     break;
   case 0x099:
@@ -2110,14 +1974,6 @@ if(cond_res) {
       reg[destHi].I = (u32)(uTemp >> 32);
       Z_FLAG = (uTemp) ? false : true;
       N_FLAG = (reg[destHi].I & 0x80000000) ? true : false;
-      if ((usource & 0xFFFFFF00) == 0)
-        clockTicks += 2;
-      else if ((usource & 0xFFFF0000) == 0)
-        clockTicks += 3;
-      else if ((usource & 0xFF000000) == 0)
-        clockTicks += 4;
-      else
-        clockTicks += 5;
     }
     break;
     ARITHMETIC_DATA_OPCODE(OP_ADC,  OP_ADC, 0x0a0);
@@ -2135,14 +1991,6 @@ if(cond_res) {
       uTemp += ((u64)umult)*((u64)usource);
       reg[destLo].I = (u32)uTemp;
       reg[destHi].I = (u32)(uTemp >> 32);
-      if ((usource & 0xFFFFFF00) == 0)
-        clockTicks += 3;
-      else if ((usource & 0xFFFF0000) == 0)
-        clockTicks += 4;
-      else if ((usource & 0xFF000000) == 0)
-        clockTicks += 5;
-      else
-        clockTicks += 6;
     }
     break;
   case 0x0b9:
@@ -2160,14 +2008,6 @@ if(cond_res) {
       reg[destHi].I = (u32)(uTemp >> 32);
       Z_FLAG = (uTemp) ? false : true;
       N_FLAG = (reg[destHi].I & 0x80000000) ? true : false;
-      if ((usource & 0xFFFFFF00) == 0)
-        clockTicks += 3;
-      else if ((usource & 0xFFFF0000) == 0)
-        clockTicks += 4;
-      else if ((usource & 0xFF000000) == 0)
-        clockTicks += 5;
-      else
-        clockTicks += 6;
     }
     break;
     ARITHMETIC_DATA_OPCODE(OP_SBC,  OP_SBC, 0x0c0);
@@ -2183,16 +2023,6 @@ if(cond_res) {
       s64 sTemp = m*s;
       reg[destLo].I = (u32)sTemp;
       reg[destHi].I = (u32)(sTemp >> 32);
-      if(((s32)rs) < 0)
-        rs = ~rs;
-      if((rs & 0xFFFFFF00) == 0)
-        clockTicks += 2;
-      else if((rs & 0xFFFF0000) == 0)
-        clockTicks += 3;
-      else if((rs & 0xFF000000) == 0)
-        clockTicks += 4;
-      else
-        clockTicks += 5;
     }
     break;
   case 0x0d9:
@@ -2208,16 +2038,6 @@ if(cond_res) {
       reg[destHi].I = (u32)(sTemp >> 32);
       Z_FLAG = (sTemp) ? false : true;
       N_FLAG = (sTemp < 0) ? true : false;
-      if(((s32)rs) < 0)
-        rs = ~rs;
-      if((rs & 0xFFFFFF00) == 0)
-        clockTicks += 2;
-      else if((rs & 0xFFFF0000) == 0)
-        clockTicks += 3;
-      else if((rs & 0xFF000000) == 0)
-        clockTicks += 4;
-      else
-        clockTicks += 5;
     }
     break;
     ARITHMETIC_DATA_OPCODE(OP_RSC,  OP_RSC, 0x0e0);
@@ -2236,16 +2056,6 @@ if(cond_res) {
       sTemp += m*s;
       reg[destLo].I = (u32)sTemp;
       reg[destHi].I = (u32)(sTemp >> 32);
-      if(((s32)rs) < 0)
-        rs = ~rs;
-      if((rs & 0xFFFFFF00) == 0)
-        clockTicks += 3;
-      else if((rs & 0xFFFF0000) == 0)
-        clockTicks += 4;
-      else if((rs & 0xFF000000) == 0)
-        clockTicks += 5;
-      else
-        clockTicks += 6;
     }
     break;
   case 0x0f9:
@@ -2264,16 +2074,6 @@ if(cond_res) {
       reg[destHi].I = (u32)(sTemp >> 32);
       Z_FLAG = (sTemp) ? false : true;
       N_FLAG = (sTemp < 0) ? true : false;
-      if(((s32)rs) < 0)
-        rs = ~rs;
-      if((rs & 0xFFFFFF00) == 0)
-        clockTicks += 3;
-      else if((rs & 0xFFFF0000) == 0)
-        clockTicks += 4;
-      else if((rs & 0xFF000000) == 0)
-        clockTicks += 5;
-      else
-        clockTicks += 6;
     }
     break;
     LOGICAL_DATA_OPCODE(OP_TST, OP_TST, 0x110);
@@ -2320,7 +2120,6 @@ if(cond_res) {
     {
       // BX Rm
       // TODO: check if right instruction...
-      clockTicks += 3;
       int base = opcode & 0x0F;
       armState = reg[base].I & 1 ? false : true;
       if(armState) {
@@ -2473,7 +2272,6 @@ if(cond_res) {
       u32 address = reg[base].I;
       CPUWriteMemory(address, reg[dest].I);
       reg[base].I = address - offset;
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   CASE_16(0x480)
@@ -2487,7 +2285,6 @@ if(cond_res) {
       u32 address = reg[base].I;
       CPUWriteMemory(address, reg[dest].I);
       reg[base].I = address + offset;
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   CASE_16(0x500)
@@ -2498,7 +2295,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I - offset;
       CPUWriteMemory(address, reg[dest].I);
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   CASE_16(0x520)
@@ -2510,7 +2306,6 @@ if(cond_res) {
       u32 address = reg[base].I - offset;
       reg[base].I = address;
       CPUWriteMemory(address, reg[dest].I);
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   CASE_16(0x580)
@@ -2521,7 +2316,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I + offset;
       CPUWriteMemory(address, reg[dest].I);
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   CASE_16(0x5a0)
@@ -2533,7 +2327,6 @@ if(cond_res) {
       u32 address = reg[base].I + offset;
       reg[base].I = address;
       CPUWriteMemory(address, reg[dest].I);
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   CASE_16(0x410)
@@ -2546,9 +2339,7 @@ if(cond_res) {
       reg[dest].I = CPUReadMemory(address);
       if(dest != base)
         reg[base].I -= offset;
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -2565,7 +2356,6 @@ if(cond_res) {
       reg[dest].I = CPUReadMemory(address);
       if(dest != base)
         reg[base].I -= offset;
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
     }
     break;
   CASE_16(0x490)
@@ -2578,9 +2368,7 @@ if(cond_res) {
       reg[dest].I = CPUReadMemory(address);
       if(dest != base)
         reg[base].I += offset;
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -2597,7 +2385,6 @@ if(cond_res) {
       reg[dest].I = CPUReadMemory(address);
       if(dest != base)
         reg[base].I += offset;
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
     }
     break;
   CASE_16(0x510)
@@ -2608,9 +2395,7 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I - offset;
       reg[dest].I = CPUReadMemory(address);
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -2627,9 +2412,7 @@ if(cond_res) {
       reg[dest].I = CPUReadMemory(address);
       if(dest != base)
         reg[base].I = address;
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -2644,9 +2427,7 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I + offset;
       reg[dest].I = CPUReadMemory(address);
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -2663,9 +2444,7 @@ if(cond_res) {
       reg[dest].I = CPUReadMemory(address);
       if(dest != base)
         reg[base].I = address;
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -2683,7 +2462,6 @@ if(cond_res) {
       u32 address = reg[base].I;
       CPUWriteByte(address, reg[dest].B.B0);
       reg[base].I = address - offset;
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   CASE_16(0x4c0)
@@ -2697,7 +2475,6 @@ if(cond_res) {
       u32 address = reg[base].I;
       CPUWriteByte(address, reg[dest].B.B0);
       reg[base].I = address + offset;
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   CASE_16(0x540)
@@ -2708,7 +2485,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I - offset;
       CPUWriteByte(address, reg[dest].B.B0);
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   CASE_16(0x560)
@@ -2720,7 +2496,6 @@ if(cond_res) {
       u32 address = reg[base].I - offset;
       reg[base].I = address;
       CPUWriteByte(address, reg[dest].B.B0);
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   CASE_16(0x5c0)
@@ -2731,7 +2506,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I + offset;
       CPUWriteByte(address, reg[dest].B.B0);
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   CASE_16(0x5e0)
@@ -2743,7 +2517,6 @@ if(cond_res) {
       u32 address = reg[base].I + offset;
       reg[base].I = address;
       CPUWriteByte(address, reg[dest].I);
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   CASE_16(0x450)
@@ -2758,7 +2531,6 @@ if(cond_res) {
       reg[dest].I = CPUReadByte(address);
       if(dest != base)
         reg[base].I -= offset;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   CASE_16(0x4d0)
@@ -2772,7 +2544,6 @@ if(cond_res) {
       reg[dest].I = CPUReadByte(address);
       if(dest != base)
         reg[base].I += offset;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   CASE_16(0x550)
@@ -2783,7 +2554,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I - offset;
       reg[dest].I = CPUReadByte(address);
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   CASE_16(0x570)
@@ -2796,7 +2566,6 @@ if(cond_res) {
       reg[dest].I = CPUReadByte(address);
       if(dest != base)
         reg[base].I = address;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   CASE_16(0x5d0)
@@ -2807,7 +2576,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I + offset;
       reg[dest].I = CPUReadByte(address);
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   CASE_16(0x5f0)
@@ -2820,7 +2588,6 @@ if(cond_res) {
       reg[dest].I = CPUReadByte(address);
       if(dest != base)
         reg[base].I = address;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x600:
@@ -2836,7 +2603,6 @@ if(cond_res) {
       u32 address = reg[base].I;
       CPUWriteMemory(address, reg[dest].I);
       reg[base].I = address - offset;
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   case 0x602:
@@ -2853,7 +2619,6 @@ if(cond_res) {
       u32 address = reg[base].I;
       CPUWriteMemory(address, reg[dest].I);
       reg[base].I = address - offset;
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   case 0x604:
@@ -2876,7 +2641,6 @@ if(cond_res) {
       u32 address = reg[base].I;
       CPUWriteMemory(address, reg[dest].I);
       reg[base].I = address - offset;
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   case 0x606:
@@ -2898,7 +2662,6 @@ if(cond_res) {
       u32 address = reg[base].I;
       CPUWriteMemory(address, reg[dest].I);
       reg[base].I = address - value;
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   case 0x680:
@@ -2914,7 +2677,6 @@ if(cond_res) {
       u32 address = reg[base].I;
       CPUWriteMemory(address, reg[dest].I);
       reg[base].I = address + offset;
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   case 0x682:
@@ -2931,7 +2693,6 @@ if(cond_res) {
       u32 address = reg[base].I;
       CPUWriteMemory(address, reg[dest].I);
       reg[base].I = address + offset;
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   case 0x684:
@@ -2954,7 +2715,6 @@ if(cond_res) {
       u32 address = reg[base].I;
       CPUWriteMemory(address, reg[dest].I);
       reg[base].I = address + offset;
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   case 0x686:
@@ -2976,7 +2736,6 @@ if(cond_res) {
       u32 address = reg[base].I;
       CPUWriteMemory(address, reg[dest].I);
       reg[base].I = address + value;
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   case 0x700:
@@ -2988,7 +2747,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I - offset;
       CPUWriteMemory(address, reg[dest].I);
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   case 0x702:
@@ -3001,7 +2759,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I - offset;
       CPUWriteMemory(address, reg[dest].I);
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   case 0x704:
@@ -3020,7 +2777,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I - offset;
       CPUWriteMemory(address, reg[dest].I);
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   case 0x706:
@@ -3038,7 +2794,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I - value;
       CPUWriteMemory(address, reg[dest].I);
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   case 0x720:
@@ -3051,7 +2806,6 @@ if(cond_res) {
       u32 address = reg[base].I - offset;
       reg[base].I = address;
       CPUWriteMemory(address, reg[dest].I);
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   case 0x722:
@@ -3065,7 +2819,6 @@ if(cond_res) {
       u32 address = reg[base].I - offset;
       reg[base].I = address;      
       CPUWriteMemory(address, reg[dest].I);
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   case 0x724:
@@ -3085,7 +2838,6 @@ if(cond_res) {
       u32 address = reg[base].I - offset;
       reg[base].I = address;
       CPUWriteMemory(address, reg[dest].I);
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   case 0x726:
@@ -3104,7 +2856,6 @@ if(cond_res) {
       u32 address = reg[base].I - value;
       reg[base].I = address;      
       CPUWriteMemory(address, reg[dest].I);
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   case 0x780:
@@ -3116,7 +2867,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I + offset;
       CPUWriteMemory(address, reg[dest].I);
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   case 0x782:
@@ -3129,7 +2879,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I + offset;
       CPUWriteMemory(address, reg[dest].I);
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   case 0x784:
@@ -3148,7 +2897,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I + offset;
       CPUWriteMemory(address, reg[dest].I);
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   case 0x786:
@@ -3166,7 +2914,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I + value;
       CPUWriteMemory(address, reg[dest].I);
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   case 0x7a0:
@@ -3179,7 +2926,6 @@ if(cond_res) {
       u32 address = reg[base].I + offset;
       reg[base].I = address;
       CPUWriteMemory(address, reg[dest].I);
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   case 0x7a2:
@@ -3193,7 +2939,6 @@ if(cond_res) {
       u32 address = reg[base].I + offset;
       reg[base].I = address;      
       CPUWriteMemory(address, reg[dest].I);
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   case 0x7a4:
@@ -3213,7 +2958,6 @@ if(cond_res) {
       u32 address = reg[base].I + offset;
       reg[base].I = address;
       CPUWriteMemory(address, reg[dest].I);
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   case 0x7a6:
@@ -3232,7 +2976,6 @@ if(cond_res) {
       u32 address = reg[base].I + value;
       reg[base].I = address;      
       CPUWriteMemory(address, reg[dest].I);
-      clockTicks += 2 + CPUUpdateTicksAccess32(address);
     }
     break;
   case 0x610:
@@ -3249,9 +2992,7 @@ if(cond_res) {
       reg[dest].I = CPUReadMemory(address);
       if(dest != base)
         reg[base].I = address - offset;
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -3273,9 +3014,7 @@ if(cond_res) {
       reg[dest].I = CPUReadMemory(address);
       if(dest != base)
         reg[base].I = address - offset;
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -3303,9 +3042,7 @@ if(cond_res) {
       reg[dest].I = CPUReadMemory(address);
       if(dest != base)
         reg[base].I = address - offset;
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -3332,9 +3069,7 @@ if(cond_res) {
       reg[dest].I = CPUReadMemory(address);
       if(dest != base)
         reg[base].I = address - value;
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -3355,9 +3090,7 @@ if(cond_res) {
       reg[dest].I = CPUReadMemory(address);
       if(dest != base)
         reg[base].I = address + offset;
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -3379,9 +3112,7 @@ if(cond_res) {
       reg[dest].I = CPUReadMemory(address);
       if(dest != base)
         reg[base].I = address + offset;
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -3409,9 +3140,7 @@ if(cond_res) {
       reg[dest].I = CPUReadMemory(address);
       if(dest != base)
         reg[base].I = address + offset;
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -3438,9 +3167,7 @@ if(cond_res) {
       reg[dest].I = CPUReadMemory(address);
       if(dest != base)
         reg[base].I = address + value;
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -3456,9 +3183,7 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I - offset;
       reg[dest].I = CPUReadMemory(address);
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -3475,9 +3200,7 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I - offset;
       reg[dest].I = CPUReadMemory(address);
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -3500,9 +3223,7 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I - offset;
       reg[dest].I = CPUReadMemory(address);
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -3524,9 +3245,7 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I - value;
       reg[dest].I = CPUReadMemory(address);
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -3544,9 +3263,7 @@ if(cond_res) {
       reg[dest].I = CPUReadMemory(address);
       if(dest != base)
         reg[base].I = address;
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -3565,9 +3282,7 @@ if(cond_res) {
       reg[dest].I = CPUReadMemory(address);
       if(dest != base)
         reg[base].I = address;      
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -3592,9 +3307,7 @@ if(cond_res) {
       reg[dest].I = CPUReadMemory(address);
       if(dest != base)
         reg[base].I = address;
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -3618,9 +3331,7 @@ if(cond_res) {
       reg[dest].I = CPUReadMemory(address);
       if(dest != base)
         reg[base].I = address;      
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -3636,9 +3347,7 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I + offset;
       reg[dest].I = CPUReadMemory(address);
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -3655,9 +3364,7 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I + offset;
       reg[dest].I = CPUReadMemory(address);
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -3680,9 +3387,7 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I + offset;
       reg[dest].I = CPUReadMemory(address);
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -3704,9 +3409,7 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I + value;
       reg[dest].I = CPUReadMemory(address);
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -3724,9 +3427,7 @@ if(cond_res) {
       reg[dest].I = CPUReadMemory(address);
       if(dest != base)
         reg[base].I = address;
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -3745,9 +3446,7 @@ if(cond_res) {
       reg[dest].I = CPUReadMemory(address);
       if(dest != base)
         reg[base].I = address;      
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -3772,9 +3471,7 @@ if(cond_res) {
       reg[dest].I = CPUReadMemory(address);
       if(dest != base)
         reg[base].I = address;
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -3798,9 +3495,7 @@ if(cond_res) {
       reg[dest].I = CPUReadMemory(address);
       if(dest != base)
         reg[base].I = address;
-      clockTicks += 3 + CPUUpdateTicksAccess32(address);
       if(dest == 15) {
-        clockTicks += 2;
         reg[15].I &= 0xFFFFFFFC;
         armNextPC = reg[15].I;
         reg[15].I += 4;
@@ -3820,7 +3515,6 @@ if(cond_res) {
       u32 address = reg[base].I;
       CPUWriteByte(address, reg[dest].B.B0);
       reg[base].I = address - offset;
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x642:
@@ -3837,7 +3531,6 @@ if(cond_res) {
       u32 address = reg[base].I;
       CPUWriteByte(address, reg[dest].B.B0);
       reg[base].I = address - offset;
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x644:
@@ -3860,7 +3553,6 @@ if(cond_res) {
       u32 address = reg[base].I;
       CPUWriteByte(address, reg[dest].B.B0);
       reg[base].I = address - offset;
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x646:
@@ -3882,7 +3574,6 @@ if(cond_res) {
       u32 address = reg[base].I;
       CPUWriteByte(address, reg[dest].B.B0);
       reg[base].I = address - value;
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x6c0:
@@ -3898,7 +3589,6 @@ if(cond_res) {
       u32 address = reg[base].I;
       CPUWriteByte(address, reg[dest].B.B0);
       reg[base].I = address + offset;
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x6c2:
@@ -3915,7 +3605,6 @@ if(cond_res) {
       u32 address = reg[base].I;
       CPUWriteByte(address, reg[dest].B.B0);
       reg[base].I = address + offset;
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x6c4:
@@ -3938,7 +3627,6 @@ if(cond_res) {
       u32 address = reg[base].I;
       CPUWriteByte(address, reg[dest].B.B0);
       reg[base].I = address + offset;
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x6c6:
@@ -3960,7 +3648,6 @@ if(cond_res) {
       u32 address = reg[base].I;
       CPUWriteByte(address, reg[dest].B.B0);
       reg[base].I = address + value;
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x740:
@@ -3972,7 +3659,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I - offset;
       CPUWriteByte(address, reg[dest].B.B0);
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x742:
@@ -3985,7 +3671,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I - offset;
       CPUWriteByte(address, reg[dest].B.B0);
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x744:
@@ -4004,7 +3689,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I - offset;
       CPUWriteByte(address, reg[dest].B.B0);
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x746:
@@ -4022,7 +3706,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I - value;
       CPUWriteByte(address, reg[dest].B.B0);
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x760:
@@ -4035,7 +3718,6 @@ if(cond_res) {
       u32 address = reg[base].I - offset;
       reg[base].I = address;
       CPUWriteByte(address, reg[dest].B.B0);
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x762:
@@ -4049,7 +3731,6 @@ if(cond_res) {
       u32 address = reg[base].I - offset;
       reg[base].I = address;      
       CPUWriteByte(address, reg[dest].B.B0);
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x764:
@@ -4069,7 +3750,6 @@ if(cond_res) {
       u32 address = reg[base].I - offset;
       reg[base].I = address;
       CPUWriteByte(address, reg[dest].B.B0);
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x766:
@@ -4088,7 +3768,6 @@ if(cond_res) {
       u32 address = reg[base].I - value;
       reg[base].I = address;      
       CPUWriteByte(address, reg[dest].B.B0);
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x7c0:
@@ -4100,7 +3779,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I + offset;
       CPUWriteByte(address, reg[dest].B.B0);
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x7c2:
@@ -4113,7 +3791,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I + offset;
       CPUWriteByte(address, reg[dest].B.B0);
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x7c4:
@@ -4132,7 +3809,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I + offset;
       CPUWriteByte(address, reg[dest].B.B0);
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x7c6:
@@ -4150,7 +3826,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I + value;
       CPUWriteByte(address, reg[dest].B.B0);
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x7e0:
@@ -4163,7 +3838,6 @@ if(cond_res) {
       u32 address = reg[base].I + offset;
       reg[base].I = address;
       CPUWriteByte(address, reg[dest].B.B0);
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x7e2:
@@ -4177,7 +3851,6 @@ if(cond_res) {
       u32 address = reg[base].I + offset;
       reg[base].I = address;      
       CPUWriteByte(address, reg[dest].B.B0);
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x7e4:
@@ -4197,7 +3870,6 @@ if(cond_res) {
       u32 address = reg[base].I + offset;
       reg[base].I = address;
       CPUWriteByte(address, reg[dest].B.B0);
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x7e6:
@@ -4216,7 +3888,6 @@ if(cond_res) {
       u32 address = reg[base].I + value;
       reg[base].I = address;      
       CPUWriteByte(address, reg[dest].B.B0);
-      clockTicks += 2 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x650:
@@ -4233,7 +3904,6 @@ if(cond_res) {
       reg[dest].I = CPUReadByte(address);
       if(dest != base)
         reg[base].I = address - offset;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x652:
@@ -4251,7 +3921,6 @@ if(cond_res) {
       reg[dest].I = CPUReadByte(address);
       if(dest != base)
         reg[base].I = address - offset;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x654:
@@ -4275,7 +3944,6 @@ if(cond_res) {
       reg[dest].I = CPUReadByte(address);
       if(dest != base)
         reg[base].I = address - offset;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x656:
@@ -4298,7 +3966,6 @@ if(cond_res) {
       reg[dest].I = CPUReadByte(address);
       if(dest != base)
         reg[base].I = address - value;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x6d0:
@@ -4315,7 +3982,6 @@ if(cond_res) {
       reg[dest].I = CPUReadByte(address);
       if(dest != base)
         reg[base].I = address + offset;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x6d2:
@@ -4333,7 +3999,6 @@ if(cond_res) {
       reg[dest].I = CPUReadByte(address);
       if(dest != base)
         reg[base].I = address + offset;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x6d4:
@@ -4357,7 +4022,6 @@ if(cond_res) {
       reg[dest].I = CPUReadByte(address);
       if(dest != base)
         reg[base].I = address + offset;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x6d6:
@@ -4380,7 +4044,6 @@ if(cond_res) {
       reg[dest].I = CPUReadByte(address);
       if(dest != base)
         reg[base].I = address + value;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x750:
@@ -4392,7 +4055,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I - offset;
       reg[dest].I = CPUReadByte(address);
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x752:
@@ -4405,7 +4067,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I - offset;
       reg[dest].I = CPUReadByte(address);
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x754:
@@ -4424,7 +4085,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I - offset;
       reg[dest].I = CPUReadByte(address);
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x756:
@@ -4442,7 +4102,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I - value;
       reg[dest].I = CPUReadByte(address);
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x770:
@@ -4456,7 +4115,6 @@ if(cond_res) {
       reg[dest].I = CPUReadByte(address);
       if(dest != base)
         reg[base].I = address;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x772:
@@ -4471,7 +4129,6 @@ if(cond_res) {
       reg[dest].I = CPUReadByte(address);
       if(dest != base)
         reg[base].I = address;      
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x774:
@@ -4492,7 +4149,6 @@ if(cond_res) {
       reg[dest].I = CPUReadByte(address);
       if(dest != base)
         reg[base].I = address;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x776:
@@ -4512,7 +4168,6 @@ if(cond_res) {
       reg[dest].I = CPUReadByte(address);
       if(dest != base)
         reg[base].I = address;      
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x7d0:
@@ -4524,7 +4179,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I + offset;
       reg[dest].I = CPUReadByte(address);
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x7d2:
@@ -4537,7 +4191,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I + offset;
       reg[dest].I = CPUReadByte(address);
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x7d4:
@@ -4556,7 +4209,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I + offset;
       reg[dest].I = CPUReadByte(address);
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x7d6:
@@ -4574,7 +4226,6 @@ if(cond_res) {
       int base = (opcode >> 16) & 15;
       u32 address = reg[base].I + value;
       reg[dest].I = CPUReadByte(address);
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x7f0:
@@ -4588,7 +4239,6 @@ if(cond_res) {
       reg[dest].I = CPUReadByte(address);
       if(dest != base)
         reg[base].I = address;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x7f2:
@@ -4603,7 +4253,6 @@ if(cond_res) {
       reg[dest].I = CPUReadByte(address);
       if(dest != base)
         reg[base].I = address;      
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x7f4:
@@ -4624,7 +4273,6 @@ if(cond_res) {
       reg[dest].I = CPUReadByte(address);
       if(dest != base)
         reg[base].I = address;
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
   case 0x7f6:
@@ -4644,7 +4292,6 @@ if(cond_res) {
       reg[dest].I = CPUReadByte(address);
       if(dest != base)
         reg[base].I = address;      
-      clockTicks += 3 + CPUUpdateTicksAccess16(address);
     }
     break;
 #define STMW_REG(val,num) \
@@ -4652,22 +4299,13 @@ if(cond_res) {
     CPUWriteMemory(address, reg[(num)].I);\
     if(!offset) {\
       reg[base].I = temp;\
-      clockTicks += 1 + CPUUpdateTicksAccess32(address);\
       offset = 1;\
-    } else {\
-      clockTicks += 1 + CPUUpdateTicksAccessSeq32(address);\
     }\
     address += 4;\
   }
 #define STM_REG(val,num) \
   if(opcode & (val)) {\
     CPUWriteMemory(address, reg[(num)].I);\
-    if(!offset) {\
-      clockTicks += 1 + CPUUpdateTicksAccess32(address);\
-      offset = 1;\
-    } else {\
-      clockTicks += 1 + CPUUpdateTicksAccessSeq32(address);\
-    }\
     address += 4;\
   }
     
@@ -4678,8 +4316,6 @@ if(cond_res) {
       u32 temp = reg[base].I - 
         4 * (cpuBitsSet[opcode & 255] + cpuBitsSet[(opcode >> 8) & 255]);
       u32 address = (temp + 4) & 0xFFFFFFFC;
-      clockTicks += 2;
-      int offset = 0;
       STM_REG(1, 0);
       STM_REG(2, 1);
       STM_REG(4, 2);
@@ -4697,10 +4333,6 @@ if(cond_res) {
       STM_REG(16384, 14);
       if(opcode & 32768) {
         CPUWriteMemory(address, reg[15].I+4);
-        if(!offset)
-          clockTicks += 1 + CPUUpdateTicksAccess32(address);
-        else
-          clockTicks += 1 + CPUUpdateTicksAccessSeq32(address);
       }
     }
     break;
@@ -4711,7 +4343,6 @@ if(cond_res) {
       u32 temp = reg[base].I - 
         4 * (cpuBitsSet[opcode & 255] + cpuBitsSet[(opcode >> 8) & 255]);
       u32 address = (temp+4) & 0xFFFFFFFC;
-      clockTicks += 2;
       int offset = 0;
 
       STMW_REG(1, 0);
@@ -4731,10 +4362,6 @@ if(cond_res) {
       STMW_REG(16384, 14);
       if(opcode & 32768) {
         CPUWriteMemory(address, reg[15].I+4);
-        if(!offset)
-          clockTicks += 1 + CPUUpdateTicksAccess32(address);
-        else
-          clockTicks += 1 + CPUUpdateTicksAccessSeq32(address);
         reg[base].I = temp;
       }
     }
@@ -4746,8 +4373,6 @@ if(cond_res) {
       u32 temp = reg[base].I - 
         4 * (cpuBitsSet[opcode & 255] + cpuBitsSet[(opcode >> 8) & 255]);
       u32 address = (temp+4) & 0xFFFFFFFC;
-      clockTicks += 2;
-      int offset = 0;
 
       STM_REG(1, 0);
       STM_REG(2, 1);
@@ -4789,10 +4414,6 @@ if(cond_res) {
 
       if(opcode & 32768) {
         CPUWriteMemory(address, reg[15].I+4);
-        if(!offset)
-          clockTicks += 1 + CPUUpdateTicksAccess32(address);
-        else
-          clockTicks += 1 + CPUUpdateTicksAccessSeq32(address);
       }
     }
     break;
@@ -4803,7 +4424,6 @@ if(cond_res) {
       u32 temp = reg[base].I - 
         4 * (cpuBitsSet[opcode & 255] + cpuBitsSet[(opcode >> 8) & 255]);
       u32 address = (temp+4) & 0xFFFFFFFC;
-      clockTicks += 2;
       int offset = 0;
 
       STMW_REG(1, 0);
@@ -4847,10 +4467,6 @@ if(cond_res) {
 
       if(opcode & 32768) {
         CPUWriteMemory(address, reg[15].I+4);
-        if(!offset)
-          clockTicks += 1 + CPUUpdateTicksAccess32(address);
-        else
-          clockTicks += 1 + CPUUpdateTicksAccessSeq32(address);
         reg[base].I = temp;
       }
     }
@@ -4861,8 +4477,6 @@ if(cond_res) {
       // STMIA Rn, {Rlist}
       int base = (opcode & 0x000F0000) >> 16;
       u32 address = reg[base].I & 0xFFFFFFFC;
-      clockTicks += 2;
-      int offset = 0;
       STM_REG(1, 0);
       STM_REG(2, 1);
       STM_REG(4, 2);
@@ -4880,10 +4494,6 @@ if(cond_res) {
       STM_REG(16384, 14);
       if(opcode & 32768) {
         CPUWriteMemory(address, reg[15].I+4);
-        if(!offset)
-          clockTicks += 1 + CPUUpdateTicksAccess32(address);
-        else
-          clockTicks += 1 + CPUUpdateTicksAccessSeq32(address);
       }
     }
   break;
@@ -4892,7 +4502,6 @@ if(cond_res) {
       // STMIA Rn!, {Rlist}
       int base = (opcode & 0x000F0000) >> 16;
       u32 address = reg[base].I & 0xFFFFFFFC;
-      clockTicks += 2;
       int offset = 0;
       u32 temp = reg[base].I + 4*(cpuBitsSet[opcode & 0xFF] +
                                   cpuBitsSet[(opcode >> 8) & 255]);
@@ -4913,11 +4522,8 @@ if(cond_res) {
       STMW_REG(16384, 14);
       if(opcode & 32768) {
         CPUWriteMemory(address, reg[15].I+4);
-        if(!offset) {
+        if(!offset)
           reg[base].I = temp;
-          clockTicks += 1 + CPUUpdateTicksAccess32(address);
-        } else
-          clockTicks += 1 + CPUUpdateTicksAccessSeq32(address);
       }
     }
   break;
@@ -4926,8 +4532,6 @@ if(cond_res) {
       // STMIA Rn, {Rlist}^
       int base = (opcode & 0x000F0000) >> 16;
       u32 address = reg[base].I & 0xFFFFFFFC;
-      clockTicks += 2;
-      int offset = 0;
       STM_REG(1, 0);
       STM_REG(2, 1);
       STM_REG(4, 2);
@@ -4966,10 +4570,6 @@ if(cond_res) {
       }
       if(opcode & 32768) {
         CPUWriteMemory(address, reg[15].I+4);
-        if(!offset)
-          clockTicks += 1 + CPUUpdateTicksAccess32(address);
-        else
-          clockTicks += 1 + CPUUpdateTicksAccessSeq32(address);
       }
     }
     break;
@@ -4978,7 +4578,6 @@ if(cond_res) {
       // STMIA Rn!, {Rlist}^
       int base = (opcode & 0x000F0000) >> 16;
       u32 address = reg[base].I & 0xFFFFFFFC;
-      clockTicks += 2;
       int offset = 0;
       u32 temp = reg[base].I + 4*(cpuBitsSet[opcode & 0xFF] +
                                   cpuBitsSet[(opcode >> 8) & 255]);    
@@ -5022,11 +4621,8 @@ if(cond_res) {
       }
       if(opcode & 32768) {
         CPUWriteMemory(address, reg[15].I+4);
-        if(!offset) {
+        if(!offset)
           reg[base].I = temp;
-          clockTicks += 1 + CPUUpdateTicksAccess32(address);
-        } else
-          clockTicks += 1 + CPUUpdateTicksAccessSeq32(address);
       }
     }
     break;
@@ -5038,8 +4634,6 @@ if(cond_res) {
       u32 temp = reg[base].I - 
         4 * (cpuBitsSet[opcode & 255] + cpuBitsSet[(opcode >> 8) & 255]);
       u32 address = temp & 0xFFFFFFFC;
-      clockTicks += 2;
-      int offset = 0;
       STM_REG(1, 0);
       STM_REG(2, 1);
       STM_REG(4, 2);
@@ -5057,10 +4651,6 @@ if(cond_res) {
       STM_REG(16384, 14);
       if(opcode & 32768) {
         CPUWriteMemory(address, reg[15].I+4);
-        if(!offset)
-          clockTicks += 1 + CPUUpdateTicksAccess32(address);
-        else
-          clockTicks += 1 + CPUUpdateTicksAccessSeq32(address);
       }
     }
     break;
@@ -5071,7 +4661,6 @@ if(cond_res) {
       u32 temp = reg[base].I - 
         4 * (cpuBitsSet[opcode & 255] + cpuBitsSet[(opcode >> 8) & 255]);
       u32 address = temp & 0xFFFFFFFC;
-      clockTicks += 2;
       int offset = 0;
 
       STMW_REG(1, 0);
@@ -5091,10 +4680,6 @@ if(cond_res) {
       STMW_REG(16384, 14);
       if(opcode & 32768) {
         CPUWriteMemory(address, reg[15].I+4);
-        if(!offset)
-          clockTicks += 1 + CPUUpdateTicksAccess32(address);
-        else
-          clockTicks += 1 + CPUUpdateTicksAccessSeq32(address);
         reg[base].I = temp;
       }
     }
@@ -5106,8 +4691,6 @@ if(cond_res) {
       u32 temp = reg[base].I - 
         4 * (cpuBitsSet[opcode & 255] + cpuBitsSet[(opcode >> 8) & 255]);
       u32 address = temp & 0xFFFFFFFC;
-      clockTicks += 2;
-      int offset = 0;
 
       STM_REG(1, 0);
       STM_REG(2, 1);
@@ -5150,10 +4733,6 @@ if(cond_res) {
 
       if(opcode & 32768) {
         CPUWriteMemory(address, reg[15].I+4);
-        if(!offset)
-          clockTicks += 1 + CPUUpdateTicksAccess32(address);
-        else
-          clockTicks += 1 + CPUUpdateTicksAccessSeq32(address);
       }
     }
     break;
@@ -5164,7 +4743,6 @@ if(cond_res) {
       u32 temp = reg[base].I - 
         4 * (cpuBitsSet[opcode & 255] + cpuBitsSet[(opcode >> 8) & 255]);
       u32 address = temp & 0xFFFFFFFC;
-      clockTicks += 2;
       int offset = 0;
 
       STMW_REG(1, 0);
@@ -5208,10 +4786,6 @@ if(cond_res) {
 
       if(opcode & 32768) {
         CPUWriteMemory(address, reg[15].I+4);
-        if(!offset)
-          clockTicks += 1 + CPUUpdateTicksAccess32(address);
-        else
-          clockTicks += 1 + CPUUpdateTicksAccessSeq32(address);
         reg[base].I = temp;
       }
     }
@@ -5222,8 +4796,6 @@ if(cond_res) {
     {
       int base = (opcode & 0x000F0000) >> 16;
       u32 address = (reg[base].I+4) & 0xFFFFFFFC;
-      clockTicks += 2;
-      int offset = 0;
       STM_REG(1, 0);
       STM_REG(2, 1);
       STM_REG(4, 2);
@@ -5241,10 +4813,6 @@ if(cond_res) {
       STM_REG(16384, 14);
       if(opcode & 32768) {
         CPUWriteMemory(address, reg[15].I+4);
-        if(!offset)
-          clockTicks += 1 + CPUUpdateTicksAccess32(address);
-        else
-          clockTicks += 1 + CPUUpdateTicksAccessSeq32(address);
       }
     }
     break;
@@ -5253,7 +4821,6 @@ if(cond_res) {
       // STMIB Rn!, {Rlist}
       int base = (opcode & 0x000F0000) >> 16;
       u32 address = (reg[base].I+4) & 0xFFFFFFFC;
-      clockTicks += 2;
       int offset = 0;
       u32 temp = reg[base].I + 4*(cpuBitsSet[opcode & 0xFF] +
                                   cpuBitsSet[(opcode >> 8) & 255]);
@@ -5274,11 +4841,8 @@ if(cond_res) {
       STMW_REG(16384, 14);
       if(opcode & 32768) {
         CPUWriteMemory(address, reg[15].I+4);
-        if(!offset) {
+        if(!offset)
           reg[base].I = temp;
-          clockTicks += 1 + CPUUpdateTicksAccess32(address);
-        } else
-          clockTicks += 1 + CPUUpdateTicksAccessSeq32(address);
       }
     }
     break;
@@ -5287,8 +4851,6 @@ if(cond_res) {
       // STMIB Rn, {Rlist}^
       int base = (opcode & 0x000F0000) >> 16;
       u32 address = (reg[base].I+4) & 0xFFFFFFFC;
-      clockTicks += 2;
-      int offset = 0;
       STM_REG(1, 0);
       STM_REG(2, 1);
       STM_REG(4, 2);
@@ -5330,10 +4892,6 @@ if(cond_res) {
       }
       if(opcode & 32768) {
         CPUWriteMemory(address, reg[15].I+4);
-        if(!offset)
-          clockTicks += 1 + CPUUpdateTicksAccess32(address);
-        else
-          clockTicks += 1 + CPUUpdateTicksAccessSeq32(address);
       }
     }
     break;
@@ -5342,7 +4900,6 @@ if(cond_res) {
       // STMIB Rn!, {Rlist}^
       int base = (opcode & 0x000F0000) >> 16;
       u32 address = (reg[base].I+4) & 0xFFFFFFFC;
-      clockTicks += 2;
       int offset = 0;
       u32 temp = reg[base].I + 4*(cpuBitsSet[opcode & 0xFF] +
                                   cpuBitsSet[(opcode >> 8) & 255]);    
@@ -5386,11 +4943,8 @@ if(cond_res) {
       }
       if(opcode & 32768) {
         CPUWriteMemory(address, reg[15].I+4);
-        if(!offset) {
+        if(!offset)
           reg[base].I = temp;
-          clockTicks += 1 + CPUUpdateTicksAccess32(address);
-        } else
-          clockTicks += 1 + CPUUpdateTicksAccessSeq32(address);
       }
     }
     break;
@@ -5398,12 +4952,6 @@ if(cond_res) {
 #define LDM_REG(val,num) \
   if(opcode & (val)) {\
     reg[(num)].I = CPUReadMemory(address);\
-    if(offset)\
-      clockTicks += 1 + CPUUpdateTicksAccessSeq32(address);\
-    else {\
-      clockTicks += 1 + CPUUpdateTicksAccess32(address);\
-      offset = 1;\
-    }\
     address += 4;\
   }
 
@@ -5414,8 +4962,6 @@ if(cond_res) {
       u32 temp = reg[base].I - 
         4 * (cpuBitsSet[opcode & 255] + cpuBitsSet[(opcode >> 8) & 255]);
       u32 address = (temp + 4) & 0xFFFFFFFC;
-      clockTicks += 2;
-      int offset = 0;
       LDM_REG(1, 0);
       LDM_REG(2, 1);
       LDM_REG(4, 2);
@@ -5433,10 +4979,6 @@ if(cond_res) {
       LDM_REG(16384, 14);
       if(opcode & 32768) {
         reg[15].I = CPUReadMemory(address);
-        if (!offset)
-          clockTicks += 2 + CPUUpdateTicksAccess32(address);
-        else
-          clockTicks += 2 + CPUUpdateTicksAccessSeq32(address);
         armNextPC = reg[15].I;
         reg[15].I += 4;
       }
@@ -5449,8 +4991,6 @@ if(cond_res) {
       u32 temp = reg[base].I - 
         4 * (cpuBitsSet[opcode & 255] + cpuBitsSet[(opcode >> 8) & 255]);
       u32 address = (temp + 4) & 0xFFFFFFFC;
-      clockTicks += 2;
-      int offset = 0;
       LDM_REG(1, 0);
       LDM_REG(2, 1);
       LDM_REG(4, 2);
@@ -5468,10 +5008,6 @@ if(cond_res) {
       LDM_REG(16384, 14);
       if(opcode & 32768) {
         reg[15].I = CPUReadMemory(address);
-        if (!offset)
-          clockTicks += 2 + CPUUpdateTicksAccess32(address);
-        else
-          clockTicks += 2 + CPUUpdateTicksAccessSeq32(address);
         armNextPC = reg[15].I;
         reg[15].I += 4;
       }
@@ -5486,8 +5022,6 @@ if(cond_res) {
       u32 temp = reg[base].I - 
         4 * (cpuBitsSet[opcode & 255] + cpuBitsSet[(opcode >> 8) & 255]);
       u32 address = (temp + 4) & 0xFFFFFFFC;
-      clockTicks += 2;
-      int offset = 0;
       if(opcode & 0x8000) {
         LDM_REG(1, 0);
         LDM_REG(2, 1);
@@ -5506,10 +5040,6 @@ if(cond_res) {
         LDM_REG(16384, 14);
 
         reg[15].I = CPUReadMemory(address);
-        if (!offset)
-          clockTicks += 2 + CPUUpdateTicksAccess32(address);
-        else
-          clockTicks += 2 + CPUUpdateTicksAccessSeq32(address);
 
         CPUSwitchMode(reg[17].I & 0x1f, false);
         {
@@ -5565,8 +5095,6 @@ if(cond_res) {
       u32 temp = reg[base].I - 
         4 * (cpuBitsSet[opcode & 255] + cpuBitsSet[(opcode >> 8) & 255]);
       u32 address = (temp + 4) & 0xFFFFFFFC;
-      clockTicks += 2;
-      int offset = 0;
       if(opcode & 0x8000) {
         LDM_REG(1, 0);
         LDM_REG(2, 1);
@@ -5585,10 +5113,6 @@ if(cond_res) {
         LDM_REG(16384, 14);
 
         reg[15].I = CPUReadMemory(address);
-        if(!offset)
-          clockTicks += 2 + CPUUpdateTicksAccess32(address);      
-        else
-          clockTicks += 2 + CPUUpdateTicksAccessSeq32(address);
 
         if(!(opcode & (1 << base)))    
           reg[base].I = temp;
@@ -5649,8 +5173,6 @@ if(cond_res) {
       // LDMIA Rn, {Rlist}
       int base = (opcode & 0x000F0000) >> 16;
       u32 address = reg[base].I & 0xFFFFFFFC;
-      clockTicks += 2;
-      int offset = 0;
       LDM_REG(1, 0);
       LDM_REG(2, 1);
       LDM_REG(4, 2);
@@ -5668,10 +5190,6 @@ if(cond_res) {
       LDM_REG(16384, 14);
       if(opcode & 32768) {
         reg[15].I = CPUReadMemory(address);
-        if (!offset)
-          clockTicks += 2 + CPUUpdateTicksAccess32(address);
-        else
-          clockTicks += 2 + CPUUpdateTicksAccessSeq32(address);
         armNextPC = reg[15].I;
         reg[15].I += 4;
       }
@@ -5684,8 +5202,6 @@ if(cond_res) {
       u32 temp = reg[base].I + 
         4 * (cpuBitsSet[opcode & 255] + cpuBitsSet[(opcode >> 8) & 255]);
       u32 address = reg[base].I & 0xFFFFFFFC;
-      clockTicks += 2;
-      int offset = 0;
       LDM_REG(1, 0);
       LDM_REG(2, 1);
       LDM_REG(4, 2);
@@ -5703,10 +5219,6 @@ if(cond_res) {
       LDM_REG(16384, 14);
       if(opcode & 32768) {
         reg[15].I = CPUReadMemory(address);
-        if (!offset)
-          clockTicks += 2 + CPUUpdateTicksAccess32(address);
-        else
-          clockTicks += 2 + CPUUpdateTicksAccessSeq32(address);
         armNextPC = reg[15].I;
         reg[15].I += 4;
       }
@@ -5719,8 +5231,6 @@ if(cond_res) {
       // LDMIA Rn, {Rlist}^
       int base = (opcode & 0x000F0000) >> 16;
       u32 address = reg[base].I & 0xFFFFFFFC;
-      clockTicks += 2;
-      int offset = 0;
       if(opcode & 0x8000) {
         LDM_REG(1, 0);
         LDM_REG(2, 1);
@@ -5739,10 +5249,6 @@ if(cond_res) {
         LDM_REG(16384, 14);
 
         reg[15].I = CPUReadMemory(address);
-        if (!offset)
-          clockTicks += 2 + CPUUpdateTicksAccess32(address);
-        else
-          clockTicks += 2 + CPUUpdateTicksAccessSeq32(address);
 
         CPUSwitchMode(reg[17].I & 0x1f, false);
         {
@@ -5796,8 +5302,6 @@ if(cond_res) {
       u32 temp = reg[base].I +
         4 * (cpuBitsSet[opcode & 255] + cpuBitsSet[(opcode >> 8) & 255]);
       u32 address = reg[base].I & 0xFFFFFFFC;
-      clockTicks += 2;
-      int offset = 0;
       if(opcode & 0x8000) {
         LDM_REG(1, 0);
         LDM_REG(2, 1);
@@ -5816,10 +5320,6 @@ if(cond_res) {
         LDM_REG(16384, 14);
 
         reg[15].I = CPUReadMemory(address);
-        if(!offset)
-          clockTicks += 2 + CPUUpdateTicksAccess32(address);      
-        else
-          clockTicks += 2 + CPUUpdateTicksAccessSeq32(address);
 
         if(!(opcode & (1 << base)))    
           reg[base].I = temp;
@@ -5880,8 +5380,6 @@ if(cond_res) {
       u32 temp = reg[base].I - 
         4 * (cpuBitsSet[opcode & 255] + cpuBitsSet[(opcode >> 8) & 255]);
       u32 address = temp & 0xFFFFFFFC;
-      clockTicks += 2;
-      int offset = 0;
       LDM_REG(1, 0);
       LDM_REG(2, 1);
       LDM_REG(4, 2);
@@ -5899,10 +5397,6 @@ if(cond_res) {
       LDM_REG(16384, 14);
       if(opcode & 32768) {
         reg[15].I = CPUReadMemory(address);
-        if (!offset)
-          clockTicks += 2 + CPUUpdateTicksAccess32(address);
-        else
-          clockTicks += 2 + CPUUpdateTicksAccessSeq32(address);
         armNextPC = reg[15].I;
         reg[15].I += 4;
       }
@@ -5915,8 +5409,6 @@ if(cond_res) {
       u32 temp = reg[base].I - 
         4 * (cpuBitsSet[opcode & 255] + cpuBitsSet[(opcode >> 8) & 255]);
       u32 address = temp & 0xFFFFFFFC;
-      clockTicks += 2;
-      int offset = 0;
       LDM_REG(1, 0);
       LDM_REG(2, 1);
       LDM_REG(4, 2);
@@ -5934,10 +5426,6 @@ if(cond_res) {
       LDM_REG(16384, 14);
       if(opcode & 32768) {
         reg[15].I = CPUReadMemory(address);
-        if (!offset)
-          clockTicks += 2 + CPUUpdateTicksAccess32(address);
-        else
-          clockTicks += 2 + CPUUpdateTicksAccessSeq32(address);
         armNextPC = reg[15].I;
         reg[15].I += 4;
       }
@@ -5952,8 +5440,6 @@ if(cond_res) {
       u32 temp = reg[base].I - 
         4 * (cpuBitsSet[opcode & 255] + cpuBitsSet[(opcode >> 8) & 255]);
       u32 address = temp & 0xFFFFFFFC;
-      clockTicks += 2;
-      int offset = 0;
       if(opcode & 0x8000) {
         LDM_REG(1, 0);
         LDM_REG(2, 1);
@@ -5972,10 +5458,6 @@ if(cond_res) {
         LDM_REG(16384, 14);
 
         reg[15].I = CPUReadMemory(address);
-        if (!offset)
-          clockTicks += 2 + CPUUpdateTicksAccess32(address);
-        else
-          clockTicks += 2 + CPUUpdateTicksAccessSeq32(address);
 
         CPUSwitchMode(reg[17].I & 0x1f, false);
         {
@@ -6029,8 +5511,6 @@ if(cond_res) {
       u32 temp = reg[base].I - 
         4 * (cpuBitsSet[opcode & 255] + cpuBitsSet[(opcode >> 8) & 255]);
       u32 address = temp & 0xFFFFFFFC;
-      clockTicks += 2;
-      int offset = 0;
       if(opcode & 0x8000) {
         LDM_REG(1, 0);
         LDM_REG(2, 1);
@@ -6049,10 +5529,6 @@ if(cond_res) {
         LDM_REG(16384, 14);
 
         reg[15].I = CPUReadMemory(address);
-        if(!offset)
-          clockTicks += 2 + CPUUpdateTicksAccess32(address);      
-        else
-          clockTicks += 2 + CPUUpdateTicksAccessSeq32(address);
 
         if(!(opcode & (1 << base)))    
           reg[base].I = temp;
@@ -6111,8 +5587,6 @@ if(cond_res) {
       // LDMIB Rn, {Rlist}
       int base = (opcode & 0x000F0000) >> 16;
       u32 address = (reg[base].I+4) & 0xFFFFFFFC;
-      clockTicks += 2;
-      int offset = 0;
       LDM_REG(1, 0);
       LDM_REG(2, 1);
       LDM_REG(4, 2);
@@ -6130,10 +5604,6 @@ if(cond_res) {
       LDM_REG(16384, 14);
       if(opcode & 32768) {
         reg[15].I = CPUReadMemory(address);
-        if (!offset)
-          clockTicks += 2 + CPUUpdateTicksAccess32(address);
-        else
-          clockTicks += 2 + CPUUpdateTicksAccessSeq32(address);
         armNextPC = reg[15].I;
         reg[15].I += 4;
       }
@@ -6146,8 +5616,6 @@ if(cond_res) {
       u32 temp = reg[base].I + 
         4 * (cpuBitsSet[opcode & 255] + cpuBitsSet[(opcode >> 8) & 255]);
       u32 address = (reg[base].I+4) & 0xFFFFFFFC;
-      clockTicks += 2;
-      int offset = 0;
       LDM_REG(1, 0);
       LDM_REG(2, 1);
       LDM_REG(4, 2);
@@ -6165,10 +5633,6 @@ if(cond_res) {
       LDM_REG(16384, 14);
       if(opcode & 32768) {
         reg[15].I = CPUReadMemory(address);
-        if (!offset)
-          clockTicks += 2 + CPUUpdateTicksAccess32(address);
-        else
-          clockTicks += 2 + CPUUpdateTicksAccessSeq32(address);
         armNextPC = reg[15].I;
         reg[15].I += 4;
       }
@@ -6181,8 +5645,6 @@ if(cond_res) {
       // LDMIB Rn, {Rlist}^
       int base = (opcode & 0x000F0000) >> 16;
       u32 address = (reg[base].I+4) & 0xFFFFFFFC;
-      clockTicks += 2;
-      int offset = 0;
       if(opcode & 0x8000) {
         LDM_REG(1, 0);
         LDM_REG(2, 1);
@@ -6201,10 +5663,6 @@ if(cond_res) {
         LDM_REG(16384, 14);
 
         reg[15].I = CPUReadMemory(address);
-        if (!offset)
-          clockTicks += 2 + CPUUpdateTicksAccess32(address);
-        else
-          clockTicks += 2 + CPUUpdateTicksAccessSeq32(address);
 
         CPUSwitchMode(reg[17].I & 0x1f, false);
         {
@@ -6258,8 +5716,6 @@ if(cond_res) {
       u32 temp = reg[base].I +
         4 * (cpuBitsSet[opcode & 255] + cpuBitsSet[(opcode >> 8) & 255]);
       u32 address = (reg[base].I+4) & 0xFFFFFFFC;
-      clockTicks += 2;
-      int offset = 0;
       if(opcode & 0x8000) {
         LDM_REG(1, 0);
         LDM_REG(2, 1);
@@ -6278,10 +5734,6 @@ if(cond_res) {
         LDM_REG(16384, 14);
 
         reg[15].I = CPUReadMemory(address);
-        if(!offset)
-          clockTicks += 2 + CPUUpdateTicksAccess32(address);      
-        else
-          clockTicks += 2 + CPUUpdateTicksAccessSeq32(address);
 
         if(!(opcode & (1 << base)))    
           reg[base].I = temp;
@@ -6337,7 +5789,6 @@ if(cond_res) {
   CASE_256(0xa00)
     {
       // B <offset>
-      clockTicks += 3;
       int offset = opcode & 0x00FFFFFF;
       if(offset & 0x00800000) {
         offset |= 0xFF000000;
@@ -6351,7 +5802,6 @@ if(cond_res) {
   CASE_256(0xb00)
     {
       // BL <offset>
-      clockTicks += 3;
       int offset = opcode & 0x00FFFFFF;
       if(offset & 0x00800000) {
         offset |= 0xFF000000;
@@ -6365,7 +5815,6 @@ if(cond_res) {
     break;
   CASE_256(0xf00)
     // SWI <comment>
-    clockTicks += 3;
     CPUSoftwareInterrupt(opcode & 0x00FFFFFF);      
     break;
 #ifdef GP_SUPPORT

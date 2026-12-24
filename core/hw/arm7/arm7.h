@@ -11,6 +11,7 @@ void run(u32 samples);
 void enable(bool enabled);
 // Called when the arm interrupts the SH4 to make sure it has enough cycles to finish what it's doing.
 void avoidRaceCondition();
+u32 instructionCycles(u32 opcode);
 
 enum Arm7Reg
 {
@@ -101,7 +102,21 @@ alignas(8) extern reg_pair arm_Reg[RN_ARM_REG_COUNT];
 
 // AICA ARM cpu clock: 22.5792 MHz
 #define ARM_CYCLES_PER_SAMPLE (AICA_ARM_CLOCK / 44100)
-extern int arm7ClockTicks;
+
+// Where the arm is in the current sample, in cycles
+struct Timing
+{
+	int now;
+	int last;			// when its last step started
+	int beforeLast;		// and the one before
+	int lineSince;		// when the interrupt line changed
+	bool internal;		// the last step was no memory access
+	bool offGrid;		// the last access didn't start on a multiple of 8
+	bool registerLoad;	// the last access was to a register
+	bool line;			// interrupt line
+	bool fiqEnabled;
+};
+extern Timing timing;
 
 extern bool armIrqEnable;
 extern bool armFiqEnable;

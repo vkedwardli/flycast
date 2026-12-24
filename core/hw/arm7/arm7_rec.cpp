@@ -136,7 +136,6 @@ static ArmOp decodeArmOp(u32 opcode, u32 arm_pc)
 		//NV condition means VFP on newer cores, let interpreter handle it...
 		op.op_type = ArmOp::FALLBACK;
 		op.arg[0] = ArmOp::Operand(opcode);
-		op.cycles = 0;
 		return op;
 	}
 	if (op.condition != ArmOp::AL)
@@ -151,7 +150,6 @@ static ArmOp decodeArmOp(u32 opcode, u32 arm_pc)
 			// MUL, MLA or SWP
 			op.op_type = ArmOp::FALLBACK;
 			op.arg[0] = ArmOp::Operand(opcode);
-			op.cycles = 0;
 			return op;
 		}
 		if (bits.op_type >= (u32)ArmOp::TST && bits.op_type <= ArmOp::CMN && bits.set_flags == 0)
@@ -169,7 +167,6 @@ static ArmOp decodeArmOp(u32 opcode, u32 arm_pc)
 				op.op_type = ArmOp::MSR;
 				op.psrMask = (bits.full >> 16) & 0xF;
 				op.arg[0] = ArmOp::Operand((Arm7Reg)bits.rm);
-				op.cycles++;
 			}
 			else if ((bits.full & 0x0DB0F000) == 0x0120F000)
 			{
@@ -231,7 +228,6 @@ static ArmOp decodeArmOp(u32 opcode, u32 arm_pc)
 				else
 				{
 					op.arg[argidx].shift_reg = ArmOp::Register((Arm7Reg)bits.shift_reg);
-					op.cycles++;
 				}
 				// Compute pc-relative addresses
 				if (op.arg[argidx].getReg().armreg == RN_PC)
@@ -269,7 +265,6 @@ static ArmOp decodeArmOp(u32 opcode, u32 arm_pc)
 					op.op_type = ArmOp::B;
 					op.flags |= ArmOp::OP_SETS_PC;
 					op.rd = ArmOp::Operand();
-					op.cycles += 3;
 					return op;
 				}
 				if (op.condition != ArmOp::AL || (op.flags & ArmOp::OP_SETS_FLAGS))
@@ -280,12 +275,10 @@ static ArmOp decodeArmOp(u32 opcode, u32 arm_pc)
 					op.arg[1] = ArmOp::Operand();
 					op.arg[2] = ArmOp::Operand();
 					op.rd = ArmOp::Operand();
-					op.cycles = 0;
 				}
 				else
 				{
 					op.rd.getReg().armreg = R15_ARM_NEXT;
-					op.cycles++;
 				}
 				op.flags |= ArmOp::OP_SETS_PC;
 			}
@@ -312,13 +305,10 @@ static ArmOp decodeArmOp(u32 opcode, u32 arm_pc)
 						// TODO no support for conditional ops
 						op.op_type = ArmOp::FALLBACK;
 						op.arg[0] = ArmOp::Operand(opcode);
-						op.cycles = 0;
 						return op;
 					}
 					op.rd.setReg(R15_ARM_NEXT);
-					op.cycles++;
 				}
-				op.cycles += 4;
 			}
 			else
 			{
@@ -326,7 +316,6 @@ static ArmOp decodeArmOp(u32 opcode, u32 arm_pc)
 				op.arg[2] = ArmOp::Operand((Arm7Reg)bits.rd);
 				if (op.arg[2].getReg().armreg == RN_PC)
 					op.arg[2] = ArmOp::Operand(arm_pc + 12);
-				op.cycles += 3;
 			}
 			op.arg[0] = ArmOp::Operand((Arm7Reg)bits.rn);
 			if (op.arg[0].getReg().armreg == RN_PC && op.write_back)
@@ -338,7 +327,6 @@ static ArmOp decodeArmOp(u32 opcode, u32 arm_pc)
 				op.arg[0] = ArmOp::Operand(opcode);
 				op.arg[1] = ArmOp::Operand();
 				op.arg[2] = ArmOp::Operand();
-				op.cycles = 0;
 				return op;
 			}
 			if (bits.imm_op == 0)
@@ -366,7 +354,6 @@ static ArmOp decodeArmOp(u32 opcode, u32 arm_pc)
 					op.arg[0] = ArmOp::Operand(opcode);
 					op.arg[1] = ArmOp::Operand();
 					op.arg[2] = ArmOp::Operand();
-					op.cycles = 0;
 					return op;
 				}
 				if (op.arg[1].shift_type == ArmOp::RRX && op.arg[1].shift_value == 0)
@@ -382,7 +369,6 @@ static ArmOp decodeArmOp(u32 opcode, u32 arm_pc)
 			op.op_type = bits.op_type & 8 ? ArmOp::BL : ArmOp::B;	// L bit
 			op.arg[0] = ArmOp::Operand(arm_pc + 8 + (((int)(opcode & 0xffffff) << 8) >> 6));
 			op.flags |= ArmOp::OP_SETS_PC;
-			op.cycles += 3;
 		}
 		else
 		{
@@ -423,7 +409,6 @@ static ArmOp decodeArmOp(u32 opcode, u32 arm_pc)
 					arm_printf("ARM: MEM TFX R %08X -> %08X", opcode, newbits.full);
 
 					op = decodeArmOp(newbits.full, arm_pc);
-					op.cycles += 4;
 					return op;
 				}
 				//STM common case
@@ -456,13 +441,11 @@ static ArmOp decodeArmOp(u32 opcode, u32 arm_pc)
 					arm_printf("ARM: MEM TFX W %08X -> %08X", opcode, newbits.full);
 
 					op = decodeArmOp(newbits.full, arm_pc);
-					op.cycles += 4;
 					return op;
 				}
 			}
 			op.op_type = ArmOp::FALLBACK;
 			op.arg[0] = ArmOp::Operand(opcode);
-			op.cycles = 0;
 
 			if ((opcode & 0x8000) && bits.load)	// LDM w/ pc
 				op.flags |= ArmOp::OP_SETS_PC;
@@ -472,7 +455,6 @@ static ArmOp decodeArmOp(u32 opcode, u32 arm_pc)
 	case 3: // coproc, SWI
 		op.op_type = ArmOp::FALLBACK;
 		op.arg[0] = ArmOp::Operand(opcode);
-		op.cycles = 0;
 		if (bits.imm_op == 1 && (bits.op_type & 8)) // SWI
 			op.flags |= ArmOp::OP_SETS_PC;
 		break;
@@ -593,7 +575,8 @@ void compile()
 #endif
 
 		ArmOp last_op = decodeArmOp(opcd, pc);
-		cycles += last_op.cycles;
+		if (last_op.op_type != ArmOp::FALLBACK)	// interpret() counts its own
+			cycles += instructionCycles(opcd);
 
 		//Goto next opcode
 		pc += 4;
@@ -730,26 +713,6 @@ void *getMemOp(bool Load, bool Byte)
 }
 
 } // namespace recompiler
-
-// Run a timeslice of arm7
-
-void run(u32 samples)
-{
-	for (u32 i = 0; i < samples; i++)
-	{
-		if (Arm7Enabled)
-		{
-			arm_Reg[CYCL_CNT].I += ARM_CYCLES_PER_SAMPLE;
-			arm_mainloop(arm_Reg, recompiler::EntryPoints);
-		}
-		timeStep();
-	}
-}
-
-void avoidRaceCondition()
-{
-	arm_Reg[CYCL_CNT].I = std::max((int)arm_Reg[CYCL_CNT].I, 50);
-}
 
 } // namespace aica::arm
 #endif // FEAT_AREC != DYNAREC_NONE
