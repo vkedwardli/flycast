@@ -3,6 +3,9 @@
 #include "arm7_rec.h"
 #include "hw/aica/dsp.h"
 #include "hw/aica/sgc_if.h"
+#include "oslib/oslib.h"
+
+#include <array>
 
 namespace aica::arm
 {
@@ -47,47 +50,6 @@ static void CPUUpdateFlags();
 static void CPUSoftwareInterrupt(int comment);
 static void CPUUndefinedException();
 
-// How long an instruction takes in cycles of the AICA's clock, 512 of which make one sample. Measured on a Dreamcast:
-// 8 for each memory access, fetching the instruction included. An internal cycle takes 8 while voices play, else 4.
-u32 instructionCycles(u32 opcode)
-{
-	constexpr u32 ACCESS = 8;
-	constexpr u32 INTERNAL = 4;
-	constexpr u32 JUMP = 2 * ACCESS;	// two more instructions are fetched
-	const bool load = opcode & (1 << 20);
-	const bool toPC = (opcode & 0xf000) == 0xf000;
-
-	switch ((opcode >> 25) & 7)
-	{
-	case 0:
-	case 1:
-		if ((opcode & 0x0fc000f0) == 0x00000090)	// MUL, MLA: 8 bits of the multiplier per cycle
-		{
-			u32 rs = reg[(opcode >> 8) & 15].I;
-			if ((s32)rs < 0)
-				rs = ~rs;
-			return ACCESS + INTERNAL * (1 + (rs > 0xff) + (rs > 0xffff) + (rs > 0xffffff) + ((opcode >> 21) & 1));
-		}
-		if ((opcode & 0x0fb00ff0) == 0x01000090)	// SWP
-			return 3 * ACCESS;
-		{
-			const bool noResult = (opcode & 0x01800000) == 0x01000000;	// comparisons, MRS and MSR
-			const bool shiftByReg = (opcode & 0x02000010) == 0x00000010;
-			return ACCESS + (shiftByReg ? INTERNAL : 0) + (toPC && !noResult ? JUMP : 0);
-		}
-	case 2:	// LDR, STR
-	case 3:
-		return 2 * ACCESS + (load ? INTERNAL + (toPC ? JUMP : 0) : 0);
-	case 4:	// LDM, STM
-		{
-			const u32 regs = cpuBitsSet[opcode & 0xff] + cpuBitsSet[(opcode >> 8) & 0xff];
-			return (regs + 1) * ACCESS + (load ? INTERNAL + ((opcode & 0x8000) ? JUMP : 0) : 0);
-		}
-	default:	// B, BL, SWI
-		return ACCESS + JUMP;
-	}
-}
-
 // Executes one instruction. reg[15] must be its address + 8, armNextPC its address + 4.
 static void execute(u32 opcode)
 {
@@ -102,18 +64,6 @@ static void execute(u32 opcode)
 #endif
 #undef NO_OPCODE_READ
 }
-
-// Bit n: the condition is met when NZCV is n
-constexpr u16 conditions[16] = {
-	0xf0f0, 0x0f0f,		// EQ, NE
-	0xcccc, 0x3333,		// CS, CC
-	0xff00, 0x00ff,		// MI, PL
-	0xaaaa, 0x5555,		// VS, VC
-	0x0c0c, 0xf3f3,		// HI, LS
-	0xaa55, 0x55aa,		// GE, LT
-	0x0a05, 0xf5fa,		// GT, LE
-	0xffff, 0x0000		// AL, never
-};
 
 static bool conditionPassed(u32 opcode) {
 	return (conditions[opcode >> 28] >> reg[RN_PSR_FLAGS].FLG.NZCV) & 1;
@@ -282,6 +232,94 @@ static inline void spendTime(Timing& t, u32 opcode)
 	}
 }
 
+// Runs one instruction or takes an interrupt. Returns false if that ends in the next sample.
+static bool step(Timing& t)
+{
+	if (t.line && t.fiqEnabled && t.beforeLast >= t.lineSince + 8)
+	{
+		CPUFiq();
+		access(t, 3);
+		t.fiqEnabled = false;
+		return true;
+	}
+	const u32 pc = armNextPC;
+	const u32 opcode = *(u32 *)&aica_ram[pc & (ARAM_MASK & ~3)];
+	const Timing before = t;
+	const bool passed = conditionPassed(opcode);
+	reg[15].I = pc + 8;
+	access(t, 1);
+	if (passed)
+		spendTime(t, opcode);
+	if (t.now > LAST_WRITE)
+	{
+		t = before;
+		return false;
+	}
+	t.fiqEnabled = armFiqEnable;	// a change takes effect one instruction later
+	armNextPC = pc + 4;
+	if (passed)
+	{
+		execute((opcode & 0x0fffffff) | 0xe0000000);
+		if (e68k_out != t.line)
+		{
+			t.line = e68k_out;
+			t.lineSince = t.now;
+		}
+	}
+	return true;
+}
+
+#if FEAT_AREC != DYNAREC_NONE
+
+bool useRecompiler = true;	// the unit tests also run without it
+
+// Fills nextFree from busySlots
+static const u8 *findFreeSlots()
+{
+	static const std::array<u8, 256> allFree = [] {
+		std::array<u8, 256> table;
+		for (int i = 0; i < 256; i++)
+			table[i] = std::min(i < recompiler::NEXT_SAMPLE - 1 ? i : 256, recompiler::NEXT_SAMPLE);
+		return table;
+	}();
+	static std::array<u8, 256> nextFree;
+	nextFree = allFree;
+	for (u64 busy = busySlots[0] | busySlots[1]; busy != 0; )
+	{
+		const int i = (busy >> 32) != 0 ? 32 + bitscanrev((u32)(busy >> 32)) : bitscanrev((u32)busy);
+		const u64 bit = 1ull << i;
+		busy &= ~bit;
+		if (busySlots[1] & bit)
+			nextFree[i * 2 + 1] = nextFree[i * 2 + 2];
+		if (busySlots[0] & bit)
+			nextFree[i * 2] = nextFree[i * 2 + 1];
+	}
+	return nextFree.data();
+}
+
+// Runs the instructions that need nothing special. Returns false if the next one ends in the next sample.
+static bool runCompiled(Timing& t, const u8 *nextFree)
+{
+	if (t.now <= 0 || (armNextPC & 3) != 0 || armNextPC >= ARAM_SIZE
+			|| (t.line && (t.fiqEnabled || armFiqEnable)))
+		return true;
+	recompiler::State state { t.now / 4, t.last / 4, t.beforeLast / 4, 0, &aica_ram[0], nextFree };
+	const recompiler::Result result = recompiler::run(state);
+	if (state.now * 4 != t.now)
+	{
+		t.now = state.now * 4;
+		t.last = state.last * 4;
+		t.beforeLast = state.beforeLast * 4;
+		t.internal = state.internalSteps != 0;
+		t.offGrid = (state.now - state.internalSteps) & 1;
+		t.registerLoad = false;
+		t.fiqEnabled = armFiqEnable;
+	}
+	return result != recompiler::SampleEnd;
+}
+
+#endif
+
 static u64 rotateLeft(u64 v, int n) {
 	return (v << n) | (v >> (64 - n));
 }
@@ -301,40 +339,18 @@ static void runSample()
 		t.line = e68k_out;
 		t.lineSince = 0;
 	}
-	for (;;)
+#if FEAT_AREC != DYNAREC_NONE
+	if (useRecompiler)
 	{
-		if (t.line && t.fiqEnabled && t.beforeLast >= t.lineSince + 8)
-		{
-			CPUFiq();
-			access(t, 3);
-			t.fiqEnabled = false;
-			continue;
-		}
-		const u32 pc = armNextPC;
-		const u32 opcode = *(u32 *)&aica_ram[pc & (ARAM_MASK & ~3)];
-		const Timing before = t;
-		const bool passed = conditionPassed(opcode);
-		access(t, 1);
-		if (passed)
-			spendTime(t, opcode);
-		if (t.now > LAST_WRITE)
-		{
-			// it ends in the next sample
-			t = before;
-			break;
-		}
-		t.fiqEnabled = armFiqEnable;	// a change takes effect one instruction later
-		reg[15].I = pc + 8;
-		armNextPC = pc + 4;
-		if (passed)
-		{
-			execute((opcode & 0x0fffffff) | 0xe0000000);
-			if (e68k_out != t.line)
-			{
-				t.line = e68k_out;
-				t.lineSince = t.now;
-			}
-		}
+		const u8 *nextFree = findFreeSlots();
+		while (runCompiled(t, nextFree) && step(t))
+			;
+	}
+	else
+#endif
+	{
+		while (step(t))
+			;
 	}
 	timing = t;
 	timing.now -= SAMPLE;
@@ -620,68 +636,5 @@ void update_armintc()
 {
 	reg[INTR_PEND].I=e68k_out && armFiqEnable;
 }
-
-#if FEAT_AREC != DYNAREC_NONE
-//
-// Used by ARM7 Recompiler
-//
-namespace recompiler {
-
-//Emulate a single arm op, passed in opcode
-void DYNACALL interpret(u32 opcode)
-{
-	reg[CYCL_CNT].I -= instructionCycles(opcode);
-	execute(opcode);
-}
-
-template<u32 Pd>
-void DYNACALL MSR_do(u32 v, u32 mask)
-{
-	if (Pd)
-	{
-		if(armMode > 0x10 && armMode < 0x1f) /* !=0x10 ?*/
-		{
-			u32 newValue = reg[RN_SPSR].I;
-			if (mask & 1)
-				newValue = (newValue & 0xFFFFFF00) | (v & 0x000000FF);
-			if (mask & 2)
-				newValue = (newValue & 0xFFFF00FF) | (v & 0x0000FF00);
-			if (mask & 4)
-				newValue = (newValue & 0xFF00FFFF) | (v & 0x00FF0000);
-			if (mask & 8)
-				newValue = (newValue & 0x00FFFFFF) | (v & 0xFF000000);
-			reg[RN_SPSR].I = newValue;
-		}
-	}
-	else
-	{
-		CPUUpdateCPSR();
-	
-		u32 newValue = reg[RN_CPSR].I;
-		if(armMode > 0x10)
-		{
-			if (mask & 1)
-				newValue = (newValue & 0xFFFFFF00) | (v & 0x000000FF);
-			if (mask & 2)
-				newValue = (newValue & 0xFFFF00FF) | (v & 0x0000FF00);
-			if (mask & 4)
-				newValue = (newValue & 0xFF00FFFF) | (v & 0x00FF0000);
-		}
-		if (mask & 8)
-			newValue = (newValue & 0x00FFFFFF) | (v & 0xFF000000);
-		newValue |= 0x10;
-		if(armMode > 0x10)
-		{
-			CPUSwitchMode(newValue & 0x1f, false);
-		}
-		reg[RN_CPSR].I = newValue;
-		CPUUpdateFlags();
-	}
-}
-template void DYNACALL MSR_do<0>(u32 v, u32 mask);
-template void DYNACALL MSR_do<1>(u32 v, u32 mask);
-
-} // namespace recompiler
-#endif	// FEAT_AREC != DYNAREC_NONE
 
 } // namespace aica::arm

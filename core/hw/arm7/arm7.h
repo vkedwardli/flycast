@@ -9,7 +9,6 @@ void term();
 void reset();
 void run(u32 samples);
 void enable(bool enabled);
-u32 instructionCycles(u32 opcode);
 
 enum Arm7Reg
 {
@@ -98,9 +97,6 @@ typedef union
 
 alignas(8) extern reg_pair arm_Reg[RN_ARM_REG_COUNT];
 
-// AICA ARM cpu clock: 22.5792 MHz
-#define ARM_CYCLES_PER_SAMPLE (AICA_ARM_CLOCK / 44100)
-
 // Where the arm is in the current sample, in cycles
 struct Timing
 {
@@ -120,6 +116,18 @@ extern bool armIrqEnable;
 extern bool armFiqEnable;
 extern int armMode;
 extern bool Arm7Enabled;
+
+// Bit n: the condition is met when NZCV is n
+constexpr u16 conditions[16] = {
+	0xf0f0, 0x0f0f,		// EQ, NE
+	0xcccc, 0x3333,		// CS, CC
+	0xff00, 0x00ff,		// MI, PL
+	0xaaaa, 0x5555,		// VS, VC
+	0x0c0c, 0xf3f3,		// HI, LS
+	0xaa55, 0x55aa,		// GE, LT
+	0x0a05, 0xf5fa,		// GT, LE
+	0xffff, 0x0000		// AL, never
+};
 
 void CPUFiq();
 void CPUUpdateCPSR();

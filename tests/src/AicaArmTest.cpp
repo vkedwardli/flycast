@@ -5,10 +5,13 @@
 #include "hw/arm7/arm_mem.h"
 #include "hw/aica/aica.h"
 #include "hw/aica/aica_if.h"
-#include "hw/arm7/arm7_rec.h"
 #include "emulator.h"
+#include "serialize.h"
 
 #include "gtest/gtest.h"
+
+#include <array>
+#include <vector>
 
 static const u32 N_FLAG = 1 << 31;
 static const u32 Z_FLAG = 1 << 30;
@@ -17,9 +20,9 @@ static const u32 V_FLAG = 1 << 28;
 static const u32 NZCV_MASK = N_FLAG | Z_FLAG | C_FLAG | V_FLAG;
 
 
-namespace aica::arm::recompiler {
+namespace aica::arm {
 
-extern void (*EntryPoints[])();
+extern bool useRecompiler;
 
 class AicaArmTest : public ::testing::Test {
 protected:
@@ -30,6 +33,7 @@ protected:
 	}
 
 	void TearDown() override {
+		useRecompiler = true;
 		emu.term();
 	}
 
@@ -40,24 +44,69 @@ protected:
 
 	void PrepareOps(int count, u32 *ops)
 	{
-		arm_Reg[R15_ARM_NEXT].I = 0x1000;
-		for (int i = 0; i < count; i++)
-			*(u32*)&aica_ram[0x1000 + i * 4] = ops[i];
-		*(u32*)&aica_ram[0x1000 + count * 4] = 0xea000000 | ((u32)(-count * 4 - 8) << 2);	// b pc+8-12
-		flush();
-		compile();
+		for (u32 i = 0; i < 0x1400; i += 4)
+			*(u32*)&aica_ram[i] = 0xeafffffe;	// b .
+		memcpy(&aica_ram[0x1000], ops, count * 4);
+	}
+
+	// The state of the processor, its memory, the voices and the DSP
+	static void save(std::vector<u8>& state)
+	{
+		if (state.empty())
+		{
+			Serializer size;
+			aica::serialize(size);
+			state.resize(size.size());
+		}
+		Serializer ser(state.data(), state.size());
+		aica::serialize(ser);
+	}
+
+	static void restore(const std::vector<u8>& state)
+	{
+		Deserializer deser(state.data(), state.size());
+		aica::deserialize(deser);
+	}
+
+	// Runs one sample in the interpreter, then the same one in the recompiler
+	void RunBoth()
+	{
+		save(before);
+		restore(before);
+		useRecompiler = false;
+		run(1);
+		arm_Reg[RN_PC].I = 0;	// set by each instruction
+		save(interpreter);
+		std::array<u32, RN_ARM_REG_COUNT> regs;
+		memcpy(regs.data(), arm_Reg, sizeof(regs));
+		const Timing time = timing;
+
+		restore(before);
+		useRecompiler = true;
+		run(1);
+		arm_Reg[RN_PC].I = 0;
+		save(recompiler);
+		for (size_t i = 0; i < regs.size(); i++)
+			ASSERT_EQ(regs[i], arm_Reg[i].I) << "r" << i;
+		ASSERT_EQ(time.now, timing.now);
+		ASSERT_EQ(time.last, timing.last);
+		ASSERT_EQ(time.beforeLast, timing.beforeLast);
+		ASSERT_TRUE(interpreter == recompiler);
 	}
 
 	void RunOp()
 	{
 		arm_Reg[R15_ARM_NEXT].I = 0x1000;
-		arm_Reg[CYCL_CNT].I = 1;
-		arm_mainloop(arm_Reg, EntryPoints);
+		timing = {};
+		timing.now = 8;		// the recompiler can run the first instruction
+		RunBoth();
 	}
 	void ResetNZCV()
 	{
 		arm_Reg[RN_PSR_FLAGS].I &= ~NZCV_MASK;
 	}
+
+	std::vector<u8> before, interpreter, recompiler;
 };
 #define ASSERT_NZCV_EQ(expected) ASSERT_EQ(arm_Reg[RN_PSR_FLAGS].I & NZCV_MASK, (expected));
 
@@ -990,6 +1039,7 @@ TEST_F(AicaArmTest, JumpTest)
 	PrepareOp(0xe590f000); // ldr r15, [r0]
 	arm_Reg[0].I = 0x10000;
 	*(u32*)&aica_ram[0x10000] = 0xbaadcafc;
+	*(u32*)&aica_ram[0xbaadcafc & ARAM_MASK] = 0xeafffffe;	// b .
 	RunOp();
 	ASSERT_EQ(arm_Reg[R15_ARM_NEXT].I, 0xbaadcafc);
 
@@ -1328,23 +1378,115 @@ TEST_F(AicaArmTest, VoiceTest)
 	ASSERT_NE(0u, readAicaReg<u32>(0x2814));
 }
 
-TEST_F(AicaArmTest, InstructionCyclesTest)
+TEST_F(AicaArmTest, InstructionTimeTest)
 {
-	ASSERT_EQ(8, instructionCycles(0xe0810002));	// add r0, r1, r2
-	ASSERT_EQ(12, instructionCycles(0xe0810312));	// add r0, r1, r2, lsl r3
-	ASSERT_EQ(20, instructionCycles(0xe5910000));	// ldr r0, [r1]
-	ASSERT_EQ(20, instructionCycles(0xe5d10000));	// ldrb r0, [r1]
-	ASSERT_EQ(16, instructionCycles(0xe5810000));	// str r0, [r1]
-	ASSERT_EQ(24, instructionCycles(0xeafffffe));	// b .
-	ASSERT_EQ(24, instructionCycles(0xe1010092));	// swp r0, r2, [r1]
-	ASSERT_EQ(8, instructionCycles(0xe10f0000));	// mrs r0, cpsr
-	ASSERT_EQ(8, instructionCycles(0xe129f000));	// msr cpsr_fc, r0
-	ASSERT_EQ(44, instructionCycles(0xe891001d));	// ldmia r1, {r0, r2-r4}
-	ASSERT_EQ(40, instructionCycles(0xe881001d));	// stmia r1, {r0, r2-r4}
+	// cycles per round of a loop with this instruction in it
+	const auto measure = [this](u32 op) {
+		u32 ops[] = { op, 0xe28cc001, 0xeafffffc };		// add r12, r12, #1; b 0x1000
+		int rounds[2];
+		for (bool rec : { false, true })
+		{
+			PrepareOps(std::size(ops), ops);
+			arm_Reg[R15_ARM_NEXT].I = 0x1000;
+			arm_Reg[1].I = 0x10000;
+			arm_Reg[12].I = 0;
+			timing = {};
+			useRecompiler = rec;
+			run(1000);
+			rounds[rec] = arm_Reg[12].I;
+		}
+		EXPECT_EQ(rounds[0], rounds[1]);
+		return (512000 + rounds[0] / 2) / rounds[0] - 32;
+	};
+	EXPECT_EQ(8, measure(0xe0800002));	// add r0, r0, r2
+	EXPECT_EQ(12, measure(0xe0800312));	// add r0, r0, r2, lsl r3
+	EXPECT_EQ(20, measure(0xe5910000));	// ldr r0, [r1]
+	EXPECT_EQ(16, measure(0xe5810000));	// str r0, [r1]
+	EXPECT_EQ(24, measure(0xe1010092));	// swp r0, r2, [r1]
+	EXPECT_EQ(8, measure(0xe10f0000));	// mrs r0, cpsr
+	EXPECT_EQ(44, measure(0xe891001d));	// ldmia r1, {r0, r2-r4}
+	EXPECT_EQ(40, measure(0xe881001d));	// stmia r1, {r0, r2-r4}
 	arm_Reg[2].I = 5;
-	ASSERT_EQ(12, instructionCycles(0xe0000291));	// mul r0, r1, r2
+	EXPECT_EQ(12, measure(0xe0000291));	// mul r0, r1, r2
 	arm_Reg[2].I = 0x12345678;
-	ASSERT_EQ(24, instructionCycles(0xe0000291));
+	EXPECT_EQ(24, measure(0xe0000291));
+}
+
+// The interpreter is the reference: the recompiler must do the same at the same time, whatever the program
+TEST_F(AicaArmTest, RandomProgramTest)
+{
+	u32 seed = 1;
+	const auto random = [&seed]() {
+		seed ^= seed << 13;
+		seed ^= seed >> 17;
+		seed ^= seed << 5;
+		return seed;
+	};
+	constexpr u32 CODE = 0x1000;
+	constexpr int LENGTH = 64;
+	for (int program = 0; program < 500; program++)
+	{
+		// DSP steps that read memory delay the processor
+		const u32 density = random() % 5;
+		for (u32 i = 0; i < 128; i++)
+			writeAicaReg<u16>(0x3400 + i * 16 + 8, density != 0 && random() % 4 < density - 1 ? 0x2000 : 0);
+		for (u32 i = 0; i < 0x20000; i += 4)
+			*(u32 *)&aica_ram[i] = 0xeafffffe;
+		for (int i = 0; i < LENGTH; i++)
+		{
+			u32 op = random();
+			if (random() % 4 != 0)
+				op = (op & 0x0fffffff) | 0xe0000000;
+			switch (random() % 8)
+			{
+			case 0:		// multiplication
+				op = (op & 0xf03fff0f) | 0x90;
+				break;
+			case 1:		// short branch
+				op = (op & 0xf1000000) | 0x0a000000 | ((random() % LENGTH - i - 2) & 0xffffff);
+				break;
+			case 2:		// loads and stores
+			case 3:
+				op = (op & 0xf3f0f0ff) | 0x04000000 | ((random() % 5) << 16);
+				if (random() & 1)
+					op |= 1 << 24;
+				break;
+			case 4:		// block transfers
+				op = (op & 0xf1b0ffff) | 0x08000000 | ((random() % 5) << 16);
+				if (random() % 4)
+					op &= ~0xf000;
+				break;
+			case 5:
+				break;
+			default:	// data processing
+				op &= 0xf3ffffff;
+				if (random() % 16)
+					op &= ~0x8000;		// not to the PC
+				break;
+			}
+			*(u32 *)&aica_ram[CODE + i * 4] = op;
+		}
+		reset();
+		Arm7Enabled = true;
+		for (int i = 0; i < 15; i++)
+			arm_Reg[i].I = i < 5 ? 0x8000 + random() % 0x4000 : random() >> (random() % 32);
+		if (random() % 4 == 0)
+			arm_Reg[4].I = 0x802d00;	// interrupt registers
+		if (random() % 8 == 0)
+			arm_Reg[3].I = CODE + (random() % LENGTH) * 4;	// changes the program
+		if (random() % 16 == 0)
+			arm_Reg[2].I = ARAM_SIZE - random() % 64;
+		arm_Reg[RN_PSR_FLAGS].I = random() & NZCV_MASK;
+		arm_Reg[R15_ARM_NEXT].I = CODE;
+		armFiqEnable = random() & 1;
+		for (int sample = 0; sample < 8; sample++)
+		{
+			if (random() % 3 == 0)
+				interruptChange(random() % 8);
+			RunBoth();
+			ASSERT_FALSE(HasFatalFailure()) << "program " << program << " sample " << sample;
+		}
+	}
 }
 }
 #endif
