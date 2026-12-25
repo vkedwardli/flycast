@@ -252,20 +252,22 @@ public:
 	void shift(Shift type, Reg reg, Reg amount, Reg carry) override
 	{
 		const Register& r = host(reg);
-		if (type == Shift::ROR)
-		{
-			Ror(r, r, host(amount));
-			if (carry != NO_REG)
-				getBit(carry, reg, 31);
-			return;
-		}
 		// 64 bits hold the result and the last bit that was shifted out
 		const Register x = r.X();
 		And(w5, host(amount), 0xff);
-		Mov(w6, 33);
-		Cmp(w5, w6);
-		Csel(w5, w5, w6, ls);
-		if (type == Shift::LSL)
+		if (type != Shift::ROR)
+		{
+			Mov(w6, 33);
+			Cmp(w5, w6);
+			Csel(w5, w5, w6, ls);
+		}
+		if (type == Shift::ROR)
+		{
+			Ror(r, r, w5);
+			if (carry != NO_REG)
+				getBit(carry, reg, 31);
+		}
+		else if (type == Shift::LSL)
 		{
 			Lsl(x, x, x5);
 			if (carry != NO_REG)

@@ -368,8 +368,6 @@ class Compiler
 		}
 		steps.end();
 
-		if (!load && pre && w)
-			e.storeArmReg(rn, R3);
 		e.mov(R1, R3);
 		e.alu(Alu::AND, R1, ARAM_MASK & (byte ? ~0u : ~3u));
 		if (load)
@@ -390,7 +388,7 @@ class Compiler
 			addOffset();
 			e.storeArmReg(rn, R3);
 		}
-		else if (load && pre && w && rd != rn)
+		else if (pre && w && (!load || rd != rn))
 			e.storeArmReg(rn, R3);
 		if (rd == RN_PC)
 		{

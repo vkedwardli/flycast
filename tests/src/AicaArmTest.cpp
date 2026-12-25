@@ -1412,6 +1412,75 @@ TEST_F(AicaArmTest, InstructionTimeTest)
 	EXPECT_EQ(24, measure(0xe0000291));
 }
 
+// What a Dreamcast does. The status saved for the current mode is 0x500000d3.
+TEST_F(AicaArmTest, HardwareTest)
+{
+	constexpr u32 C = 1 << 29;
+	constexpr u32 Z = 1 << 30;
+	constexpr u32 N = 1u << 31;
+	constexpr u32 NZCV = 0xf0000000;
+	constexpr u32 DATA = 0x3010;
+	constexpr u32 PC = 0x1000;
+	const struct {
+		u32 op;
+		u32 flags;
+		int reg;		// this register or, if -1, the memory at address
+		u32 address;
+		u32 value;
+		u32 newFlags;
+	} tests[] = {
+		{ 0xe581f000, 0, -1, DATA, PC + 12, 0 },			// str pc, [r1]
+		{ 0xe5c1f000, 0, -1, DATA, 0x100 | ((PC + 12) & 0xff), 0 },	// strb pc, [r1]
+		{ 0xe8818000, 0, -1, DATA, PC + 12, 0 },			// stmia r1, {pc}
+		{ 0xe5a11004, 0, -1, DATA + 4, DATA, 0 },			// str r1, [r1, #4]!
+		{ 0xe5a11004, 0, 1, 0, DATA + 4, 0 },
+		{ 0xe7a11003, 0, -1, DATA + 4, DATA, 0 },			// str r1, [r1, r3]!
+		{ 0xe4811004, 0, -1, DATA, DATA, 0 },				// str r1, [r1], #4
+		{ 0xe5b11004, 0, 1, 0, 0xa6b7c8d5, 0 },				// ldr r1, [r1, #4]!
+		{ 0xe8a10003, 0, -1, DATA + 4, DATA + 8, 0 },			// stmia r1!, {r0, r1}
+		{ 0xe1b03274, 0, 3, 0, 0x12345678, 0 },				// movs r3, r4, ror r2
+		{ 0xe1b03274, NZCV, 3, 0, 0x12345678, NZCV & ~(N | Z) },
+		{ 0xe1b03270, 0, 3, 0, 0x80000001, N },				// movs r3, r0, ror r2
+		{ 0xe1b03570, 0, 3, 0, 0x80000001, N | C },			// movs r3, r0, ror r5
+		{ 0xe1b03770, 0, 3, 0, 0xc0000000, N | C },			// movs r3, r0, ror r7
+		{ 0xe1d130b0, 0, 3, 0, 0x0e, 0 },				// ldrh r3, [r1]: swpb r3, r0, [r1]
+		{ 0xe1d130b0, 0, -1, DATA, 0x101, 0 },
+		{ 0xe19130b2, 0, 3, 0, 0x10e, 0 },				// ldrh r3, [r1, r2]: swp r3, r2, [r1]
+		{ 0xe19130b2, 0, -1, DATA, 0, 0 },
+		{ 0xe0834590, 0, 3, 0, 0, 0 },					// umull r4, r3, r0, r5
+		{ 0xe0834590, 0, 4, 0, 0x12345678, 0 },
+		{ 0xe0434590, 0, 3, 0, 0, 0 },
+		{ 0xe351f000, 0, 1, 0, DATA, 0x50000000 },			// cmpp r1, #0
+		{ 0xe331f000, NZCV, 1, 0, DATA, 0x50000000 },			// teqp r1, #0
+		{ 0xe311f000, 0, 1, 0, DATA, 0x50000000 },			// tstp r1, #0
+		{ 0xe371f000, 0, 1, 0, DATA, 0x50000000 },			// cmnp r1, #0
+		{ 0xe151f001, 0, 1, 0, DATA, 0x50000000 },			// cmpp r1, r1
+		{ 0xe25ff004, NZCV, 1, 0, DATA, 0x50000000 },			// subs pc, pc, #4
+		{ 0xe10f3000, NZCV, 3, 0, 0xf00000d3, NZCV },			// mrs r3, cpsr
+	};
+	const u32 regs[] = { 0x80000001, DATA, 0, 4, 0x12345678, 32, DATA + 3, 33 };
+	for (const auto& test : tests)
+	{
+		reset();
+		Arm7Enabled = true;
+		PrepareOp(test.op);
+		for (size_t i = 0; i < std::size(regs); i++)
+			arm_Reg[i].I = regs[i];
+		arm_Reg[RN_SPSR].I = 0x500000d3;
+		arm_Reg[RN_PSR_FLAGS].I = test.flags;
+		*(u32 *)&aica_ram[DATA] = 0x10e;
+		*(u32 *)&aica_ram[DATA + 4] = 0xa6b7c8d5;
+		arm_Reg[R15_ARM_NEXT].I = PC;
+		timing = {};
+		timing.now = 8;
+		RunBoth();
+		const u32 value = test.reg >= 0 ? arm_Reg[test.reg].I : *(u32 *)&aica_ram[test.address];
+		EXPECT_EQ(test.value, value) << std::hex << test.op;
+		EXPECT_EQ(PC + 4, arm_Reg[R15_ARM_NEXT].I) << std::hex << test.op;	// endless loop
+		EXPECT_EQ(test.newFlags, arm_Reg[RN_PSR_FLAGS].I & NZCV_MASK) << std::hex << test.op;
+	}
+}
+
 // The interpreter is the reference: the recompiler must do the same at the same time, whatever the program
 TEST_F(AicaArmTest, RandomProgramTest)
 {

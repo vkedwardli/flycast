@@ -13,11 +13,8 @@ namespace aica::arm
 #define CPUReadMemoryQuick(addr) (*(u32*)&aica_ram[(addr) & ARAM_MASK])
 #define CPUReadByte readMem<u8>
 #define CPUReadMemory readMem<u32>
-#define CPUReadHalfWord readMem<u16>
-#define CPUReadHalfWordSigned(addr) ((s16)readMem<u16>(addr))
 
 #define CPUWriteMemory writeMem<u32>
-#define CPUWriteHalfWord writeMem<u16>
 #define CPUWriteByte writeMem<u8>
 
 #define reg arm_Reg
@@ -49,6 +46,19 @@ static void CPUSwitchMode(int mode, bool saveState);
 static void CPUUpdateFlags();
 static void CPUSoftwareInterrupt(int comment);
 static void CPUUndefinedException();
+
+// The PC is stored as the address of the instruction + 12
+static u32 storedValue(int r) {
+	return reg[r].I + (r == 15 ? 4 : 0);
+}
+
+// This ARM7 has no halfword or signed loads and stores: they are SWP or MUL to it
+static u32 withoutHalfwords(u32 opcode)
+{
+	if ((opcode & 0x0e000090) != 0x00000090)
+		return opcode;
+	return opcode & ((opcode & (1 << 24)) ? ~0x00b00f60 : ~0x60);
+}
 
 // Executes one instruction. reg[15] must be its address + 8, armNextPC its address + 4.
 static void execute(u32 opcode)
@@ -174,7 +184,7 @@ static inline void spendTime(Timing& t, u32 opcode)
 	case 0:
 		if ((opcode & 0x90) == 0x90)
 		{
-			if ((opcode & 0x0fc000f0) == 0x00000090)		// MUL, MLA: 8 bits of the multiplier per step
+			if ((opcode & 0x0f0000f0) == 0x00000090)		// MUL, MLA: 8 bits of the multiplier per step
 			{
 				u32 rs = reg[(opcode >> 8) & 15].I;
 				if ((s32)rs < 0)
@@ -243,7 +253,7 @@ static bool step(Timing& t)
 		return true;
 	}
 	const u32 pc = armNextPC;
-	const u32 opcode = *(u32 *)&aica_ram[pc & (ARAM_MASK & ~3)];
+	const u32 opcode = withoutHalfwords(*(u32 *)&aica_ram[pc & (ARAM_MASK & ~3)]);
 	const Timing before = t;
 	const bool passed = conditionPassed(opcode);
 	reg[15].I = pc + 8;
@@ -587,14 +597,14 @@ void reset()
 	reg[RN_CPSR].I = 0x00000000;
 	reg[R13_IRQ].I = 0x03007FA0;
 	reg[R13_SVC].I = 0x03007FE0;
-	armIrqEnable = true;      
+	armIrqEnable = false;
 	armFiqEnable = false;
 	update_armintc();
 
 	C_FLAG = V_FLAG = N_FLAG = Z_FLAG = false;
 
-	// disable FIQ
-	reg[RN_CPSR].I |= 0x40;
+	// disable IRQ and FIQ
+	reg[RN_CPSR].I |= 0xc0;
 
 	CPUUpdateCPSR();
 

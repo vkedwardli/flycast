@@ -298,20 +298,21 @@ public:
 	}
 	void shift(Shift type, Reg reg, Reg amount, Reg carry) override
 	{
+		// 64 bits hold the result and the last bit that was shifted out
+		movzx(ecx, host(amount).cvt8());
+		if (type != Shift::ROR)
+		{
+			mov(eax, 33);
+			cmp(ecx, eax);
+			cmova(ecx, eax);
+		}
 		if (type == Shift::ROR)
 		{
-			mov(ecx, host(amount));
 			ror(host(reg), cl);
 			if (carry != NO_REG)
 				getBit(carry, reg, 31);
-			return;
 		}
-		// 64 bits hold the result and the last bit that was shifted out
-		movzx(ecx, host(amount).cvt8());
-		mov(eax, 33);
-		cmp(ecx, eax);
-		cmova(ecx, eax);
-		if (type == Shift::LSL)
+		else if (type == Shift::LSL)
 		{
 			shl(host64(reg), cl);
 			if (carry != NO_REG)

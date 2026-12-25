@@ -282,11 +282,9 @@ public:
 	}
 	void shift(Shift type, Reg reg, Reg amount, Reg carry) override
 	{
-		if (carry == NO_REG || type == Shift::ROR)
+		if (carry == NO_REG)
 		{
 			shift(LeaveFlags, type, host(reg), host(amount));
-			if (carry != NO_REG)
-				getBit(carry, reg, 31);
 			return;
 		}
 		// The host has the same rules
