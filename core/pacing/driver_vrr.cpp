@@ -62,7 +62,7 @@ private:
 
 // NVAPI
 
-std::optional<bool> askNvidia(const char *screenName)
+std::optional<DriverVrr> askNvidia(const char *screenName)
 {
 	struct VrrInfo		// NV_GET_VRR_INFO_V1
 	{
@@ -71,14 +71,33 @@ std::optional<bool> askNvidia(const char *screenName)
 		u32 reserved[4];
 	};
 	static_assert(sizeof(VrrInfo) == 24);
+	struct MonitorCaps	// NV_MONITOR_CAPABILITIES_V1
+	{
+		u32 version;
+		u16 size;
+		u32 type;
+		u32 connector;
+		u8 valid;		// bit 0
+		u8 caps;		// bit 0: variable refresh rate
+		u8 reserved[50];
+	};
+	static_assert(sizeof(MonitorCaps) == 68);
 	const auto getDisplayId = (int (*)(const char *, u32 *))nvidia::function(0xae457190);
 	const auto getVrrInfo = (int (*)(u32, VrrInfo *))nvidia::function(0xdf8fda57);
+	const auto getMonitorCaps = (int (*)(u32, MonitorCaps *))nvidia::function(0x3b05c7e1);
 	u32 id = 0;
 	if (getDisplayId == nullptr || getVrrInfo == nullptr || getDisplayId(screenName, &id) != 0)
 		return {};
 	VrrInfo info {};
 	info.version = sizeof(VrrInfo) | (1 << 16);
-	return getVrrInfo(id, &info) == 0 && (info.flags & 1) != 0;
+	DriverVrr answer { Driver::Nvidia };
+	answer.on = getVrrInfo(id, &info) == 0 && (info.flags & 1) != 0;
+	MonitorCaps caps {};
+	caps.version = sizeof(MonitorCaps) | (1 << 16);
+	caps.size = sizeof(MonitorCaps);
+	caps.type = 0x1002;	// the general ones
+	answer.capable = getMonitorCaps != nullptr && getMonitorCaps(id, &caps) == 0 && (caps.valid & 1) != 0 && (caps.caps & 1) != 0;
+	return answer;
 }
 
 // AMD Display Library (ADL)
@@ -110,11 +129,20 @@ struct AdlDisplay		// ADLDisplayInfo
 };
 static_assert(sizeof(AdlDisplay) == 552);
 
+struct AdlFreeSyncCap	// ADLFreeSyncCap
+{
+	int caps;			// bit 0: the screen and the card can do it
+	int minRate, maxRate;
+	u8 label;
+	u8 reserved[19];
+};
+static_assert(sizeof(AdlFreeSyncCap) == 32);
+
 void *__stdcall adlAlloc(int size) {
 	return std::malloc(size);
 }
 
-std::optional<bool> askAmd(const char *screenName)
+std::optional<DriverVrr> askAmd(const char *screenName)
 {
 	constexpr int Ok = 0;
 	constexpr int InUse = 3;	// connected, and part of the desktop
@@ -125,6 +153,7 @@ std::optional<bool> askAmd(const char *screenName)
 	int (*getAdapters)(Context, AdlAdapter *, int);
 	int (*getDisplays)(Context, int, int *, AdlDisplay **, int);
 	int (*getFreeSync)(Context, int, int, int *, int *, int *, int *);
+	int (*getFreeSyncCap)(Context, int, int, AdlFreeSyncCap *);
 
 #ifdef _WIN64
 	const Library adl(L"atiadlxx.dll");
@@ -138,10 +167,11 @@ std::optional<bool> askAmd(const char *screenName)
 			|| !adl.get(getAdapters, "ADL2_Adapter_AdapterInfo_Get")
 			|| !adl.get(getDisplays, "ADL2_Display_DisplayInfo_Get")
 			|| !adl.get(getFreeSync, "ADL2_Display_FreeSyncState_Get")
+			|| !adl.get(getFreeSyncCap, "ADL2_Display_FreeSync_Cap")
 			|| create(adlAlloc, 1, &context) != Ok)
 		return {};
 
-	std::optional<bool> result;
+	std::optional<DriverVrr> result;
 	int count = 0;
 	if (countAdapters(context, &count) == Ok && count > 0)
 	{
@@ -165,8 +195,13 @@ std::optional<bool> askAmd(const char *screenName)
 					int current = 0, standard = 0, minRate = 0, maxRate = 0;
 					const bool on = getFreeSync(context, adapter.index, display.index, &current, &standard, &minRate, &maxRate) == Ok
 							&& current != 0;
+					AdlFreeSyncCap cap {};
+					const bool capable = getFreeSyncCap(context, adapter.index, display.index, &cap) == Ok && (cap.caps & 1) != 0;
 					// Screens that show the same picture: all must have it
-					result = result.value_or(true) && on;
+					if (!result)
+						result = { Driver::Amd, true, true };
+					result->on &= on;
+					result->capable &= capable;
 				}
 			std::free(displays);
 		}
@@ -256,7 +291,7 @@ std::optional<u32> findTarget(const wchar_t *screenName)
 	return {};
 }
 
-std::optional<bool> askIntel(const wchar_t *screenName)
+std::optional<DriverVrr> askIntel(const wchar_t *screenName)
 {
 	constexpr int Ok = 0;
 	constexpr u32 Active = 1 << 0, Vrr = 1 << 3;
@@ -298,7 +333,7 @@ std::optional<bool> askIntel(const wchar_t *screenName)
 		}
 		return handles;
 	};
-	std::optional<bool> result;
+	std::optional<DriverVrr> result;
 	for (Handle device : list(getDevices, api))
 		for (Handle output : list(getOutputs, device))
 		{
@@ -306,12 +341,25 @@ std::optional<bool> askIntel(const wchar_t *screenName)
 			display.size = sizeof(display);
 			if (output != nullptr && getDisplay(output, &display) == Ok
 					&& (display.config & Active) != 0 && display.id.target == *target)
-				result = (display.enabled & Vrr) != 0;
+				result = { Driver::Intel, (display.enabled & Vrr) != 0, (display.supported & Vrr) != 0 };
 		}
 	close(api);
 	return result;
 }
 
+}
+
+const char *vrrName(Driver driver)
+{
+	switch (driver)
+	{
+	case Driver::Nvidia:
+		return "G-SYNC";
+	case Driver::Intel:
+		return "VRR";
+	default:
+		return "FreeSync";
+	}
 }
 
 DriverVrr askDriver(HMONITOR screen)
@@ -325,21 +373,15 @@ DriverVrr askDriver(HMONITOR screen)
 	if (WideCharToMultiByte(CP_ACP, 0, info.szDevice, -1, name, sizeof(name), nullptr, nullptr) == 0)
 		return {};
 
-	DriverVrr answer;
-	const char *driverName = "unknown";
-	if (const auto nvidia = askNvidia(name)) {
-		answer = { Driver::Nvidia, *nvidia };
-		driverName = "NVIDIA";
-	}
-	else if (const auto amd = askAmd(name)) {
-		answer = { Driver::Amd, *amd };
-		driverName = "AMD";
-	}
-	else if (const auto intel = askIntel(info.szDevice)) {
-		answer = { Driver::Intel, *intel };
-		driverName = "Intel";
-	}
-	INFO_LOG(RENDERER, "Frame pacing: %s, driver: %s, variable rate %s", name, driverName, answer.on ? "on" : "off");
+	std::optional<DriverVrr> found = askNvidia(name);
+	if (!found)
+		found = askAmd(name);
+	if (!found)
+		found = askIntel(info.szDevice);
+	const DriverVrr answer = found.value_or(DriverVrr());
+	static constexpr const char *names[] = { "unknown", "NVIDIA", "AMD", "Intel" };
+	NOTICE_LOG(RENDERER, "Frame pacing: %s, driver: %s, variable rate: %s, %s", name, names[(int)answer.driver],
+			answer.capable ? "possible" : "not possible", answer.on ? "on" : "off");
 	return answer;
 }
 

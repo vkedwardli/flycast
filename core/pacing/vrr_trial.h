@@ -32,17 +32,18 @@ public:
 	// Returns whether frames may tear.
 	bool update(int64_t now, bool allowed, bool variable)
 	{
+		const bool gap = now - last > MaxGap;	// a menu was open
+		last = now;
 		if (!allowed)
 		{
-			// Once it is allowed again, something has changed: a new screen, another program was in front...
-			*this = VrrTrial();
+			state = Off;
 			return false;
 		}
 		switch (state)
 		{
 		case Off:
 			// A screen that already follows the game needs nothing
-			if (!variable && failures < MaxFailures && now >= nextTry)
+			if (!variable && !gaveUp() && now >= nextTry)
 			{
 				state = Trying;
 				started = now;
@@ -54,6 +55,8 @@ public:
 				state = On;
 				failures = 0;
 			}
+			else if (gap)
+				started = now;
 			else if (now - started >= TryTime)
 			{
 				// A loading screen can hide it, so try again later
@@ -68,18 +71,34 @@ public:
 		}
 		return state != Off;
 	}
+	// Something has changed that can make a new try work
+	void reset() {
+		*this = VrrTrial();
+	}
 
 	bool trying() const {
 		return state == Trying;
 	}
+	bool on() const {
+		return state == On;
+	}
+	// While trying: which try this is, from 1
+	int number() const {
+		return failures + 1;
+	}
+	bool gaveUp() const {
+		return failures >= MaxFailures;
+	}
 
 	static constexpr int64_t TryTime = 2'500'000'000;
 	static constexpr int64_t Pause = 15'000'000'000;
+	static constexpr int64_t MaxGap = 1'000'000'000;
 	static constexpr int MaxFailures = 3;
 
 private:
 	enum { Off, Trying, On } state = Off;
 	int64_t started = 0;
+	int64_t last = 0;
 	int64_t nextTry = INT64_MIN;
 	int failures = 0;
 

@@ -49,18 +49,18 @@ static void note(const char *text)
 }
 
 // For settings that aren't needed while the screen follows the game
-static const char *takesOver(const Status& status) {
-	return status.nvidia ? T("Takes over when G-SYNC is off") : T("Takes over when FreeSync is off");
+static std::string takesOver(const Status& status) {
+	return strprintf(T("Takes over when %s is off"), status.vrrName);
 }
 
-static const char *methodName(const Status& status)
+static std::string methodName(const Status& status)
 {
 	switch (status.method)
 	{
 	case Status::RefreshLock:
 		return T("In use: Refresh lock");
 	case Status::VariableRate:
-		return status.nvidia ? T("In use: G-SYNC") : T("In use: FreeSync");
+		return strprintf(T("In use: %s"), status.vrrName);
 	case Status::NewPacing:
 		return T("In use: Only the new frame pacing");
 	default:
@@ -75,7 +75,7 @@ static void statusSection(const Status& status)
 		ImGui::TextWrapped("%s", T("Start a game, then open this tab again to see which settings it uses."));
 		return;
 	}
-	ImGui::Text("%s", methodName(status));
+	ImGui::Text("%s", methodName(status).c_str());
 	ImGui::SameLine();
 	ShowHelpMarker(T("With G-SYNC or FreeSync, the screen follows the game. With the Refresh lock, the game follows the screen.\n"
 			"If you report a problem, please add a screenshot of this tab."));
@@ -88,6 +88,12 @@ static void statusSection(const Status& status)
 		ImGui::Text(T("Screen: steady %d Hz. %d fps doesn't fit it evenly"), status.screenHz, status.gameFps);
 	else
 		ImGui::Text(T("Screen: steady %d Hz"), status.screenHz);
+
+	if (status.vrr == Status::Failed)
+		ImGui::TextWrapped(T("%s is on, but your screen doesn't follow the game. Check that it is also on in the screen's own menu."), status.vrrName);
+	else if (status.vrr == Status::NotOn)
+		ImGui::TextWrapped(T("Your screen supports %s, but it isn't on. Turn it on in the settings of your graphics driver, then play in full screen."),
+				status.vrrName);
 
 	ImGui::Text(status.fullscreen ? T("Game: %d fps, full screen") : T("Game: %d fps, in a window"), status.gameFps);
 }
@@ -119,7 +125,7 @@ static void pacingSection(const Status& status)
 		if (!status.rateFits)
 			note(strprintf(T("Not used at %d Hz"), status.screenHz).c_str());
 		else if (status.method == Status::VariableRate)
-			note(takesOver(status));
+			note(takesOver(status).c_str());
 	}
 	ImGui::Indent();
 #ifdef _WIN32
@@ -132,7 +138,7 @@ static void pacingSection(const Status& status)
 		if (status.fullscreen)
 			note(T("Not needed in full screen"));
 		else if (status.method == Status::VariableRate)
-			note(takesOver(status));
+			note(takesOver(status).c_str());
 	}
 #else
 	if (status.proMotion)

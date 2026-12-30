@@ -67,8 +67,32 @@ TEST_F(VrrTrialTest, GivesUpOnASteadyScreen)
 TEST_F(VrrTrialTest, TriesAgainAfterAChange)
 {
 	count(1000, false);
+	ASSERT_TRUE(trial.gaveUp());
+	trial.reset();
+	ASSERT_TRUE(step(true, false));
+	ASSERT_EQ(1, trial.number());
+}
+
+TEST_F(VrrTrialTest, AnotherProgramInFrontChangesNothing)
+{
+	count(1000, false);
+	ASSERT_FALSE(step(false, false));
+	ASSERT_EQ(0, count(1000, false));
+}
+
+TEST_F(VrrTrialTest, AnInterruptedTryDoesNotCount)
+{
+	step(true, false);
+	step(true, false);
 	ASSERT_FALSE(step(false, false));
 	ASSERT_TRUE(step(true, false));
+	ASSERT_EQ(1, trial.number());
+	// A menu stops the updates
+	now += 60'000'000'000;
+	ASSERT_TRUE(step(true, false));
+	// All of its time is still left
+	ASSERT_EQ((int)(VrrTrial::TryTime / Step) - 1, count(20, false));
+	ASSERT_EQ(2, trial.number());
 }
 
 TEST_F(VrrTrialTest, GoesBackWhenTheScreenStopsFollowing)

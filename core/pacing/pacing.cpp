@@ -255,7 +255,7 @@ Status status()
 #ifdef _WIN32
 	status.screenSteady = !variableRate();
 	status.dot = dotShown();
-	status.nvidia = onNvidiaScreen();
+	screenVrrStatus(status);
 #else
 	status.proMotion = isProMotion();
 	status.screenSteady = !status.proMotion || config::SteadyProMotion;

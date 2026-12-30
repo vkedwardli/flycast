@@ -34,7 +34,11 @@ struct DriverVrr
 	Driver driver = Driver::Unknown;	// the one that drives the screen
 	// AMD, Intel: the user has it turned on for this screen. NVIDIA: it runs right now.
 	bool on = false;
+	bool capable = false;	// the screen and the card can do it
 };
+
+// What the driver's settings call it
+const char *vrrName(Driver driver);
 
 // Can take a moment: it loads the drivers' libraries
 DriverVrr askDriver(HMONITOR screen);

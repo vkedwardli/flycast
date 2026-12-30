@@ -28,6 +28,10 @@
 #include "precise_wait.h"
 #include "cfg/option.h"
 #include "log/Log.h"
+#include "nvidia_profile.h"
+#include "oslib/i18n.h"
+#include "oslib/oslib.h"
+#include "stdclass.h"
 #include "ui/gui.h"
 #include "windows/comptr.h"
 
@@ -43,7 +47,8 @@ namespace pacing
 static std::atomic<HWND> gameWindow { nullptr };
 static std::atomic<int> moves { 0 };	// the window's changes, counted
 static std::atomic<bool> dx9Flips { false };
-static std::atomic<bool> nvidiaScreen { false };
+static std::atomic<Driver> screenDriver { Driver::Unknown };
+static std::atomic<Status::Vrr> screenVrr { Status::Nothing };
 static std::atomic<bool> canTear { false };
 static std::atomic<bool> tearing { false };
 
@@ -51,8 +56,10 @@ void setDX9Flips(bool flips) {
 	dx9Flips = flips;
 }
 
-bool onNvidiaScreen() {
-	return nvidiaScreen;
+void screenVrrStatus(Status& status)
+{
+	status.vrrName = vrrName(screenDriver);
+	status.vrr = screenVrr;
 }
 
 void setCanTear(bool can) {
@@ -230,32 +237,102 @@ class ScreenVrr
 public:
 	void check(HWND hwnd)
 	{
+		const int64_t now = steadyNow();
 		const HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
 		// At 60 Hz, a screen that follows the game often has no time to show a 30 fps frame twice
-		const bool fits = canTear && config::VSync && !settings.input.fastForwardMode && lock.refresh > 0 && lock.refresh < 1'000'000'000 / 61
+		const bool fits = config::VSync && !settings.input.fastForwardMode && lock.refresh > 0 && lock.refresh < 1'000'000'000 / 61
 				&& fillsScreen(hwnd) && GetForegroundWindow() == hwnd;
 		const bool changed = monitor != screen || lock.refresh != refresh;
 		// The user may have changed the driver's settings while another program was in front
 		if (changed || (fits && !fitted))
+		{
+			const DriverVrr before = answer;
 			answer = askDriver(monitor);
+			if (changed || answer.driver != before.driver || (answer.driver != Driver::Nvidia && answer.on != before.on))
+			{
+				trial.reset();
+				steadySince = 0;
+				screenVrr = Status::Nothing;
+			}
+		}
 		screen = monitor;
 		refresh = lock.refresh;
 		fitted = fits;
-		nvidiaScreen = answer.driver == Driver::Nvidia;
-		const bool allowed = fits && !changed && answer.on && !nvidiaScreen;
-		const bool before = tearing;
-		tearing = trial.update(steadyNow(), allowed, variableRate());
-		pauseLock(trial.trying());
-		if (tearing != before)
-			INFO_LOG(RENDERER, "Frame pacing: frames %s", tearing ? "may tear, to see if the screen follows the game" : "can't tear");
+		screenDriver = answer.driver;
+		tryTearing(now, fits && !changed && canTear && answer.on && answer.driver != Driver::Nvidia);
+		hint(now, fits && !changed);
 	}
 
 private:
+	void tryTearing(int64_t now, bool allowed)
+	{
+		const VrrTrial before = trial;
+		tearing = trial.update(now, allowed, variableRate());
+		pauseLock(trial.trying());
+		const char *name = vrrName(answer.driver);
+		const int number = trial.number();
+		if (trial.trying() && !before.trying())
+		{
+			NOTICE_LOG(RENDERER, "Frame pacing: try %d of %d to let the screen follow the game", number, VrrTrial::MaxFailures);
+			// The first one often fails because the game still loads
+			if (number > 1)
+				os_notify(strprintf(i18n::T("Trying to turn on %s again (%d/%d)"), name, number, VrrTrial::MaxFailures).c_str(), 5000,
+						i18n::T("The picture may judder or tear for a moment"));
+		}
+		else if (trial.on() && !before.on())
+		{
+			NOTICE_LOG(RENDERER, "Frame pacing: the screen follows the game");
+			if (before.number() > 1)
+				os_notify(strprintf(i18n::T("%s is on"), name).c_str(), 3000);
+		}
+		else if (before.trying() && !trial.trying() && allowed)
+		{
+			NOTICE_LOG(RENDERER, "Frame pacing: the screen stays steady");
+			if (trial.gaveUp())
+			{
+				screenVrr = Status::Failed;
+				os_notify(strprintf(i18n::T("%s didn't start"), name).c_str(), 6000,
+						i18n::T("Using VSync and the Refresh lock instead"));
+			}
+		}
+	}
+
+	// Tells the user when the screen could follow the game, but doesn't
+	void hint(int64_t now, bool fits)
+	{
+		if (variableRate())
+			screenVrr = Status::Nothing;
+		const bool nvidiaScreen = answer.driver == Driver::Nvidia;
+		// NVIDIA's driver doesn't say if the user has it turned on. But then the screen would follow the game by now
+		const bool notOn = answer.capable && !variableRate()
+				&& (nvidiaScreen ? config::NvidiaGSync != nvidia::Off && !nvidia::restartNeeded() && !nvidia::refused()
+						: canTear && !answer.on);
+		if (!fits || !notOn)
+		{
+			steadySince = 0;
+			return;
+		}
+		if (steadySince == 0)
+			steadySince = now;
+		if (now - steadySince < 5'000'000'000 || screenVrr == Status::NotOn)
+			return;
+		screenVrr = Status::NotOn;
+		if (hinted)
+			return;
+		hinted = true;
+		const char *name = vrrName(answer.driver);
+		NOTICE_LOG(RENDERER, "Frame pacing: the screen supports %s, but it isn't on", name);
+		os_notify(strprintf(i18n::T("Your screen supports %s, but it isn't on"), name).c_str(), 7000,
+				i18n::T("See Settings > Frame Pacing"));
+	}
+
 	HMONITOR screen = nullptr;
 	int64_t refresh = 0;
 	bool fitted = false;
 	DriverVrr answer;
 	VrrTrial trial;
+	int64_t steadySince = 0;
+	bool hinted = false;	// once until Flycast closes
 };
 
 static void clockThread()
@@ -263,7 +340,7 @@ static void clockThread()
 	SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
 	ComPtr<IDXGIOutput> output;
 	Dot dot;
-	ScreenVrr screenVrr;
+	ScreenVrr vrr;
 	int seen = -1;
 	int64_t last = 0, checked = 0;
 	bool holdSteady = false;
@@ -293,7 +370,7 @@ static void clockThread()
 				setRefresh(period);
 				holdSteady = false;
 			}
-			screenVrr.check(hwnd);
+			vrr.check(hwnd);
 			// At 60 Hz, a screen that follows the game often has no time to show a 30 fps frame twice. The dot makes it steady,
 			// because Windows then draws every refresh.
 			if (variableRate() && lock.refresh > 1'000'000'000 / 61)

@@ -31,8 +31,8 @@ void startVblankClock(HWND hwnd);
 int64_t refreshPeriod(HMONITOR screen);
 // Whether the window covers its whole screen
 bool fillsScreen(HWND hwnd);
-// Whether an NVIDIA driver drives the game's screen
-bool onNvidiaScreen();
+// Fills in what the driver says about the game's screen
+void screenVrrStatus(Status& status);
 // Whether DX9's frames can go straight to the screen
 void setDX9Flips(bool flips);
 
