@@ -75,13 +75,14 @@ void framePresented(u32 id, int64_t ns, bool fullscreen);
 // Any thread: when the screen showed it. exact: false when that may be a refresh too late
 void frameShown(u32 id, int64_t ns, bool exact);
 
+// Whether the screen follows the game (G-SYNC, FreeSync, Adaptive-Sync). There is nothing to lock to then.
+bool variableRate();
+
 #ifdef _WIN32
 // The clock's thread, right after each refresh. True: the screen's rate varies, no need for the next refreshes.
 bool refreshTick(int64_t ns);
 // Whether a game runs
 bool clockWanted();
-// Whether the screen follows the game (G-SYNC, FreeSync). There is nothing to lock to then.
-bool variableRate();
 // Whether the lock must pause, to find out if the screen would follow the game (vrr_trial.h)
 void pauseLock(bool pause);
 // Whether the game has a new frame for every refresh
@@ -103,8 +104,10 @@ void lockBeforePresent(int64_t ns);
 // done: false when it took longer than that. inLine: frames wait in line for the screen, a new one doesn't replace them
 void gpuDone(int64_t ns, bool done, bool inLine);
 #else
-// Render thread. A ProMotion or Adaptive-Sync screen changes its rate with the frames it gets, unless it gets one at every refresh. So the
-// last frame goes to the screen again at each refresh without a new one. All go at the same time after a refresh.
+// Render thread. In full screen, an Adaptive-Sync screen follows the game: each frame goes a set time after its vblank. One
+// that stays longer than the screen can hold a picture goes again in between, at even times.
+// A ProMotion screen, and any variable screen with the game in a window, only shows frames evenly if it gets one at every
+// refresh. So the last frame goes again at each refresh without a new one. All go at the same time after a refresh.
 // A new frame is ready: when it should go. 0: at once
 int64_t holdNewFrame(int64_t readyNs, bool fullscreen);
 // How many frames may be on their way to the screen before a repeat
@@ -113,9 +116,16 @@ int repeatLimit();
 void watchScreen(SDL_Window *window, bool moved);
 // A time that Metal or Vulkan reports. Their clock stops while the Mac sleeps.
 int64_t steadyTime(int64_t uptimeNs);
-// What it is called when the screen can vary its rate: ProMotion or Adaptive-Sync. Null: it can't
-const char *variableScreen();
-void setVariableScreen(const char *name);
+// A screen that can vary its rate
+struct VariableScreen
+{
+	const char *name = nullptr;	// ProMotion or Adaptive-Sync. Null: it can't
+	bool follows = false;		// it follows the game in full screen
+	bool holds = false;			// it stays steady with a frame at every refresh. The times for that are measured at 120 Hz.
+	int64_t longest = 0;		// a frame that stays longer than this must go again
+};
+VariableScreen variableScreen();
+void setVariableScreen(const VariableScreen& screen);
 #endif
 
 static inline double wrap(double x, double grid)

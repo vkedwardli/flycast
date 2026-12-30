@@ -40,6 +40,7 @@ struct Status
 	Method method = None;		// None: no game yet
 	int screenHz = 0;
 	bool canVary = false;		// macOS: the screen can vary its rate (ProMotion, Adaptive-Sync)
+	bool canHold = false;		// macOS: and Flycast can keep it steady
 	bool screenSteady = true;	// the screen keeps its rate, whatever the game does
 	bool rateFits = true;		// the Refresh lock can match the game's speed to the screen
 	const char *vrrName = "FreeSync";	// what this screen's variable refresh rate is called

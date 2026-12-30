@@ -49,7 +49,11 @@ static void note(const char *text)
 }
 
 // For settings that aren't needed while the screen follows the game
-static std::string takesOver(const Status& status) {
+static std::string takesOver(const Status& status)
+{
+	// macOS: the screen only follows a game in full screen
+	if (status.canVary)
+		return T("Not needed in full screen");
 	return strprintf(T("Takes over when %s is off"), status.vrrName);
 }
 
@@ -77,13 +81,13 @@ static void statusSection(const Status& status)
 	}
 	ImGui::Text("%s", methodName(status).c_str());
 	ImGui::SameLine();
-	ShowHelpMarker(T("With G-SYNC or FreeSync, the screen follows the game. With the Refresh lock, the game follows the screen.\n"
+	ShowHelpMarker(T("With G-SYNC, FreeSync or Adaptive-Sync, the screen follows the game. With the Refresh lock, the game follows the screen.\n"
 			"If you report a problem, please add a screenshot of this tab."));
 
-	if (status.canVary)
-		ImGui::Text(status.screenSteady ? T("Screen: steady %d Hz (%s)") : T("Screen: up to %d Hz (%s)"), status.screenHz, status.vrrName);
-	else if (!status.screenSteady)
+	if (status.method == Status::VariableRate)
 		ImGui::Text(T("Screen: up to %d Hz, follows the game"), status.screenHz);
+	else if (status.canVary)
+		ImGui::Text(status.screenSteady ? T("Screen: steady %d Hz (%s)") : T("Screen: up to %d Hz (%s)"), status.screenHz, status.vrrName);
 	else if (!status.rateFits && status.method == Status::NewPacing && config::RefreshLock && config::VSync)
 		ImGui::Text(T("Screen: steady %d Hz. %d fps doesn't fit it evenly"), status.screenHz, status.gameFps);
 	else
@@ -115,7 +119,7 @@ static void pacingSection(const Status& status)
 #ifdef _WIN32
 			+ T("Needs VSync. Not used while G-SYNC or FreeSync is on.");
 #else
-			+ T("Needs VSync. Also needed on ProMotion and Adaptive-Sync screens.");
+			+ T("Needs VSync. Also needed on ProMotion screens, and in window mode on Adaptive-Sync screens.");
 #endif
 	checkbox(T("Prevent judder (Refresh lock)"), config::RefreshLock, lockUsable, lockHelp.c_str());
 	const bool lockOn = lockUsable && config::RefreshLock;
@@ -141,11 +145,15 @@ static void pacingSection(const Status& status)
 			note(takesOver(status).c_str());
 	}
 #else
-	if (status.canVary)
+	if (status.canHold)
+	{
 		checkbox(strprintf(T("Keep %s at 120 Hz"), status.vrrName).c_str(), config::SteadyProMotion, lockOn,
 				T("Keeps your screen at a steady 120 Hz. Flycast sends it a picture at every refresh, even when the game has no "
 				"new one.\n"
 				"Without this, macOS shows some frames for too long."));
+		if (lockOn && config::SteadyProMotion && status.method == Status::VariableRate)
+			note(takesOver(status).c_str());
+	}
 #endif
 	ImGui::Unindent();
 	ImGui::Unindent();

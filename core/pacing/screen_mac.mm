@@ -37,7 +37,7 @@ void watchScreen(SDL_Window *window, bool moved)
 		return;
 	NSScreen *screen = info.info.cocoa.window.screen;
 	int64_t period = 0;
-	const char *variableName = nullptr;
+	VariableScreen variable;
 	if (@available(macOS 12.0, *))
 	{
 		if (screen != nil && screen.maximumFramesPerSecond > 0)
@@ -45,11 +45,19 @@ void watchScreen(SDL_Window *window, bool moved)
 			period = 1'000'000'000 / screen.maximumFramesPerSecond;
 			const CGDirectDisplayID display = [screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue];
 			// Set to a fixed rate in the Displays settings, it reports that rate only
-			if (screen.maximumFramesPerSecond == 120 && screen.maximumRefreshInterval > screen.minimumRefreshInterval * 1.5)
-				variableName = CGDisplayIsBuiltin(display) ? "ProMotion" : "Adaptive-Sync";
+			if (screen.maximumRefreshInterval > screen.minimumRefreshInterval * 1.5)
+			{
+				const bool builtin = CGDisplayIsBuiltin(display);
+				variable.name = builtin ? "ProMotion" : "Adaptive-Sync";
+				variable.follows = !builtin;
+				variable.holds = screen.maximumFramesPerSecond == 120;
+				// After its longest time, the screen starts a refresh by itself, and a frame that comes then must wait for the
+				// next one. At 50 fps on a 48 Hz screen, 0.8 ms to spare was too little.
+				variable.longest = (int64_t)(screen.maximumRefreshInterval * 1e9) - 1'800'000;
+			}
 		}
 	}
-	setVariableScreen(variableName);
+	setVariableScreen(variable);
 	if (moved || period != lock.refresh)
 		setRefresh(period);
 }

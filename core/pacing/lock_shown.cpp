@@ -34,7 +34,9 @@ namespace pacing
 
 static std::atomic<int64_t> lastShown { 0 };	// the last refresh that showed a frame. 0: none yet on this screen
 static std::atomic<bool> screenChanged { true };
-static std::atomic<const char *> variableName { nullptr };
+static VariableScreen variable;	// has the mutex
+static std::atomic<bool> holds { false };		// VariableScreen::holds
+static std::atomic<bool> following { false };	// the screen follows the game
 static std::atomic<int64_t> repeatsSooner { 0 };	// see handOverTime()
 // With repeats, how long a frame's vblank and drawing may take, so that the frame still goes at its time
 static std::atomic<int64_t> slowWork { 0 };		// for nearly all of the last 300 frames. 0: unknown
@@ -57,7 +59,7 @@ static std::mutex mutex;
 static Presented presents[16];
 
 int64_t refreshNear(int64_t ns) {
-	return lastShown;
+	return variableRate() ? 0 : (int64_t)lastShown;
 }
 
 void setRefresh(int64_t period)
@@ -71,12 +73,21 @@ int64_t steadyTime(int64_t uptimeNs) {
 	return uptimeNs - (int64_t)clock_gettime_nsec_np(CLOCK_UPTIME_RAW) + steadyNow();
 }
 
-void setVariableScreen(const char *name) {
-	variableName = name;
+void setVariableScreen(const VariableScreen& screen)
+{
+	const std::lock_guard<std::mutex> _(mutex);
+	variable = screen;
+	holds = screen.holds;
 }
 
-const char *variableScreen() {
-	return variableName;
+VariableScreen variableScreen()
+{
+	const std::lock_guard<std::mutex> _(mutex);
+	return variable;
+}
+
+bool variableRate() {
+	return following && enabled() && config::VSync;
 }
 
 void frameStarted(int64_t wake, bool newFrame) {
@@ -91,7 +102,7 @@ void framePresented(u32 id, int64_t ns, bool fullscreen)
 }
 
 static bool repeatsWanted() {
-	return enabled() && variableName != nullptr && config::SteadyProMotion && lockWanted() && lock.refresh > 0;
+	return enabled() && holds && !following && config::SteadyProMotion && lockWanted() && lock.refresh > 0;
 }
 
 // With repeats: when all frames go to the screen, new ones too: this long after a refresh. A frame that goes soon enough shows
@@ -434,8 +445,51 @@ static int64_t middle(const int64_t (&values)[N], int count)
 	return v[N / 2];
 }
 
+// Render thread, while the screen follows the game
+static struct
+{
+	int64_t sent = 0;	// when the last new frame went. 0: none
+	int times = 1;		// how often it goes in all
+	int step = 1;		// how often it went
+	int64_t gap = 0;	// the usual time between new frames
+	int64_t gaps[5];
+	int64_t works[15];	// from their vblanks' start until they were ready
+	int gapCount = 0, workCount = 0;
+} follow;
+
+static int64_t followFrame(int64_t readyNs, int64_t longest)
+{
+	// Not in fast forward
+	const bool paced = frameWake != 0 && readyNs - frameWake < 50'000'000;
+	if (paced)
+		follow.works[follow.workCount++ % 15] = readyNs - frameWake;
+	const int64_t work = middle(follow.works, follow.workCount);
+	const int64_t at = paced && work != 0 ? std::max(readyNs, frameWake + work + 2'500'000) : readyNs;
+	if (follow.sent != 0)
+		follow.gaps[follow.gapCount++ % 5] = at - follow.sent;
+	follow.sent = at;
+	follow.step = follow.times = 1;
+	follow.gap = middle(follow.gaps, follow.gapCount);
+	if (follow.gap > longest && follow.gap < 100'000'000)
+	{
+		follow.times = (int)((follow.gap + longest - 1) / longest);
+		// Not faster than the screen
+		follow.times = std::clamp((int)(follow.gap / std::max<int64_t>(lock.refresh, 1)), 1, follow.times);
+	}
+	return at > readyNs ? at : 0;
+}
+
 int64_t holdNewFrame(int64_t readyNs, bool fullscreen)
 {
+	const VariableScreen screen = variableScreen();
+	following = screen.follows && fullscreen;
+	if (variableRate())
+	{
+		repeats = {};
+		repeatWait = 0;
+		return followFrame(readyNs, screen.longest);
+	}
+	follow = {};
 	const int64_t refresh = lock.refresh, shown = lastShown;
 	if (!repeatsWanted() || shown == 0)
 	{
@@ -480,6 +534,13 @@ int64_t holdNewFrame(int64_t readyNs, bool fullscreen)
 
 int64_t nextRepeat()
 {
+	if (variableRate())
+	{
+		const auto due = [] { return follow.sent + follow.gap * follow.step / follow.times; };
+		while (follow.step < follow.times && due() + 1'500'000 < steadyNow())
+			follow.step++;
+		return follow.step < follow.times ? due() : 0;
+	}
 	if (repeats.first == 0)
 		return 0;
 	const int64_t refresh = lock.refresh;
@@ -498,12 +559,15 @@ int64_t nextRepeat()
 
 void repeatDone(bool sent) {
 	repeats.step++;
+	follow.step++;
 }
 
 // While a frame is drawn, and then waits for its time, no repeat can go. So the last one before that time goes first, if the
 // frame can still be ready.
 bool waitForRepeat()
 {
+	if (variableRate())
+		return false;
 	const int64_t now = steadyNow(), due = nextRepeat();
 	repeats.frameCame = now;
 	if (due == 0 || repeats.step + 1 != repeats.expected

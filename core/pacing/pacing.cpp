@@ -257,18 +257,19 @@ Status status()
 	status.dot = dotShown();
 	screenVrrStatus(status);
 #else
-	if (const char *name = variableScreen())
+	if (const VariableScreen screen = variableScreen(); screen.name != nullptr)
 	{
 		status.canVary = true;
-		status.vrrName = name;
-		status.screenSteady = config::SteadyProMotion;
+		status.canHold = screen.holds;
+		status.vrrName = screen.name;
+		status.screenSteady = !variableRate() && screen.holds && config::SteadyProMotion;
 	}
 #endif
 	if (status.gameFps == 0)
 		status.method = Status::None;
 	else if (!enabled())
 		status.method = Status::OldPacing;
-	else if (!status.screenSteady && !status.canVary)
+	else if (variableRate())
 		status.method = Status::VariableRate;
 	else if (lock.grid != 0)
 		status.method = Status::RefreshLock;
