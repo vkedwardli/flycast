@@ -103,7 +103,7 @@ void lockBeforePresent(int64_t ns);
 // done: false when it took longer than that. inLine: frames wait in line for the screen, a new one doesn't replace them
 void gpuDone(int64_t ns, bool done, bool inLine);
 #else
-// Render thread. A ProMotion screen changes its rate with the frames it gets, unless it gets one at every refresh. So the
+// Render thread. A ProMotion or Adaptive-Sync screen changes its rate with the frames it gets, unless it gets one at every refresh. So the
 // last frame goes to the screen again at each refresh without a new one. All go at the same time after a refresh.
 // A new frame is ready: when it should go. 0: at once
 int64_t holdNewFrame(int64_t readyNs, bool fullscreen);
@@ -113,9 +113,9 @@ int repeatLimit();
 void watchScreen(SDL_Window *window, bool moved);
 // A time that Metal or Vulkan reports. Their clock stops while the Mac sleeps.
 int64_t steadyTime(int64_t uptimeNs);
-// Whether it is a ProMotion screen
-bool isProMotion();
-void setProMotion(bool on);
+// What it is called when the screen can vary its rate: ProMotion or Adaptive-Sync. Null: it can't
+const char *variableScreen();
+void setVariableScreen(const char *name);
 #endif
 
 static inline double wrap(double x, double grid)

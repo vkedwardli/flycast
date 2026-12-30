@@ -39,10 +39,10 @@ struct Status
 	enum Method { None, OldPacing, NewPacing, RefreshLock, VariableRate };
 	Method method = None;		// None: no game yet
 	int screenHz = 0;
-	bool proMotion = false;		// the window is on a ProMotion screen
+	bool canVary = false;		// macOS: the screen can vary its rate (ProMotion, Adaptive-Sync)
 	bool screenSteady = true;	// the screen keeps its rate, whatever the game does
 	bool rateFits = true;		// the Refresh lock can match the game's speed to the screen
-	const char *vrrName = "FreeSync";	// Windows: what the screen's driver calls a variable refresh rate
+	const char *vrrName = "FreeSync";	// what this screen's variable refresh rate is called
 	enum Vrr { Nothing, Failed, NotOn };
 	Vrr vrr = Nothing;			// Windows. Failed: on, but the screen stays steady. NotOn: the screen can do it
 	bool dot = false;			// Windows: the dot is on the screen (vblank_clock_win.cpp)

@@ -17,7 +17,7 @@
     along with Flycast.  If not, see <https://www.gnu.org/licenses/>.
 */
 // The Refresh lock on macOS. The times at which the screen showed the last frames tell where the refreshes are, and how
-// long before one a frame must be presented. Also keeps a ProMotion screen at its full rate.
+// long before one a frame must be presented. Also keeps a ProMotion or Adaptive-Sync screen at its full rate.
 #include "refresh_lock.h"
 #include "precise_wait.h"
 
@@ -34,7 +34,7 @@ namespace pacing
 
 static std::atomic<int64_t> lastShown { 0 };	// the last refresh that showed a frame. 0: none yet on this screen
 static std::atomic<bool> screenChanged { true };
-static std::atomic<bool> proMotion { false };
+static std::atomic<const char *> variableName { nullptr };
 static std::atomic<int64_t> repeatsSooner { 0 };	// see handOverTime()
 // With repeats, how long a frame's vblank and drawing may take, so that the frame still goes at its time
 static std::atomic<int64_t> slowWork { 0 };		// for nearly all of the last 300 frames. 0: unknown
@@ -71,12 +71,12 @@ int64_t steadyTime(int64_t uptimeNs) {
 	return uptimeNs - (int64_t)clock_gettime_nsec_np(CLOCK_UPTIME_RAW) + steadyNow();
 }
 
-void setProMotion(bool on) {
-	proMotion = on;
+void setVariableScreen(const char *name) {
+	variableName = name;
 }
 
-bool isProMotion() {
-	return proMotion;
+const char *variableScreen() {
+	return variableName;
 }
 
 void frameStarted(int64_t wake, bool newFrame) {
@@ -91,7 +91,7 @@ void framePresented(u32 id, int64_t ns, bool fullscreen)
 }
 
 static bool repeatsWanted() {
-	return enabled() && proMotion && config::SteadyProMotion && lockWanted() && lock.refresh > 0;
+	return enabled() && variableName != nullptr && config::SteadyProMotion && lockWanted() && lock.refresh > 0;
 }
 
 // With repeats: when all frames go to the screen, new ones too: this long after a refresh. A frame that goes soon enough shows

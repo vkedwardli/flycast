@@ -37,7 +37,7 @@ void watchScreen(SDL_Window *window, bool moved)
 		return;
 	NSScreen *screen = info.info.cocoa.window.screen;
 	int64_t period = 0;
-	bool proMotion = false;
+	const char *variableName = nullptr;
 	if (@available(macOS 12.0, *))
 	{
 		if (screen != nil && screen.maximumFramesPerSecond > 0)
@@ -45,11 +45,11 @@ void watchScreen(SDL_Window *window, bool moved)
 			period = 1'000'000'000 / screen.maximumFramesPerSecond;
 			const CGDirectDisplayID display = [screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue];
 			// Set to a fixed rate in the Displays settings, it reports that rate only
-			proMotion = CGDisplayIsBuiltin(display) && screen.maximumFramesPerSecond == 120
-					&& screen.maximumRefreshInterval > screen.minimumRefreshInterval * 1.5;
+			if (screen.maximumFramesPerSecond == 120 && screen.maximumRefreshInterval > screen.minimumRefreshInterval * 1.5)
+				variableName = CGDisplayIsBuiltin(display) ? "ProMotion" : "Adaptive-Sync";
 		}
 	}
-	setProMotion(proMotion);
+	setVariableScreen(variableName);
 	if (moved || period != lock.refresh)
 		setRefresh(period);
 }
