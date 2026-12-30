@@ -55,7 +55,8 @@ static void repeatFrame()
 
 // Test: GDXSV_TEST_VGRID=<path> writes a line per frame drawn for the screen: its perf trace id, then how many of its
 // vertices fall in each cell of an 8x8 grid over the 640x480 screen, 4 hex digits each. It shows when the picture
-// changes without a screen capture.
+// changes without a screen capture. GDXSV_TEST_VGRID_GREEN=1: only green vertices, in 64 rows of 7.5 lines. It shows a green
+// highlight that moves through a menu.
 static void vgridWrite(u32 id, const rend_context& rend)
 {
 	static FILE *f = [] {
@@ -65,9 +66,15 @@ static void vgridWrite(u32 id, const rend_context& rend)
 	if (f == nullptr || id == 0)
 		return;
 	u32 cells[64]{};
+	static const bool green = std::getenv("GDXSV_TEST_VGRID_GREEN") != nullptr;
 	for (const Vertex& v : rend.verts)
 		if (v.x >= 0.f && v.x < 640.f && v.y >= 0.f && v.y < 480.f)
-			cells[(int)(v.y / 60.f) * 8 + (int)(v.x / 80.f)]++;
+		{
+			if (!green)
+				cells[(int)(v.y / 60.f) * 8 + (int)(v.x / 80.f)]++;
+			else if (v.col[1] > v.col[0] && v.col[1] > v.col[2])
+				cells[(int)(v.y / 7.5f)]++;
+		}
 	fprintf(f, "%u,", id);
 	for (u32 c : cells)
 		fprintf(f, "%04x", std::min<u32>(c, 0xffff));
