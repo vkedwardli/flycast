@@ -378,7 +378,10 @@ DriverVrr askDriver(HMONITOR screen)
 		found = askAmd(name);
 	if (!found)
 		found = askIntel(info.szDevice);
-	const DriverVrr answer = found.value_or(DriverVrr());
+	DriverVrr answer = found.value_or(DriverVrr());
+	// Measuring: "<driver 1-3>,<on>,<capable>"
+	if (const char *test = std::getenv("GDXSV_TEST_DRIVER_VRR"))
+		answer = { (Driver)(test[0] - '0'), test[2] == '1', test[4] == '1' };
 	static constexpr const char *names[] = { "unknown", "NVIDIA", "AMD", "Intel" };
 	NOTICE_LOG(RENDERER, "Frame pacing: %s, driver: %s, variable rate: %s, %s", name, names[(int)answer.driver],
 			answer.capable ? "possible" : "not possible", answer.on ? "on" : "off");
