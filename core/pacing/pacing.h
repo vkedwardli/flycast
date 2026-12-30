@@ -42,6 +42,7 @@ struct Status
 	bool proMotion = false;		// the window is on a ProMotion screen
 	bool screenSteady = true;	// the screen keeps its rate, whatever the game does
 	bool rateFits = true;		// the Refresh lock can match the game's speed to the screen
+	bool nvidia = false;		// Windows: an NVIDIA driver drives the screen
 	bool dot = false;			// Windows: the dot is on the screen (vblank_clock_win.cpp)
 	int gameFps = 0;
 	bool fullscreen = false;

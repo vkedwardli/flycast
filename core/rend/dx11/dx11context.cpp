@@ -220,6 +220,7 @@ bool DX11Context::init(bool keepCurrentWindow)
 			NOTICE_LOG(RENDERER, "No system-provided shader cache");
 	}
 
+	pacing::setCanTear(allowTearing);
 	imguiDriver = std::unique_ptr<ImGuiDriver>(new DX11Driver(pDevice, pDeviceContext));
 	resize();
 	shaders.init(pDevice, &D3DCompile);
@@ -233,6 +234,7 @@ bool DX11Context::init(bool keepCurrentWindow)
 void DX11Context::term()
 {
 	NOTICE_LOG(RENDERER, "DX11 Context terminating");
+	pacing::setCanTear(false);
 	overlay.term();
 	samplers.term();
 	shaders.term();
@@ -291,7 +293,8 @@ HRESULT DX11Context::pacedPresent()
 {
 	const int64_t now = pacing::steadyNow();
 	// 0: a new frame replaces one that still waits for the refresh
-	const HRESULT hr = swapchain->Present(frameLatencyWaitable != nullptr ? 0 : 1, 0);
+	const bool tear = pacing::mayTear();
+	const HRESULT hr = swapchain->Present(tear || frameLatencyWaitable != nullptr ? 0 : 1, tear ? DXGI_PRESENT_ALLOW_TEARING : 0);
 	if (SUCCEEDED(hr) && hr != DXGI_STATUS_OCCLUDED)
 		pacing::dx11Presented(swapchain, (HWND)window, now);
 	return hr;

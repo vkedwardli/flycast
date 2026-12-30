@@ -14,13 +14,16 @@ target_sources(${PROJECT_NAME} PRIVATE
 
 if(WIN32)
     target_sources(${PROJECT_NAME} PRIVATE
+            driver_vrr.cpp
+            driver_vrr.h
             dx_present.cpp
             dx_present.h
             lock_clock.cpp
             nvidia_profile.cpp
             nvidia_profile.h
             vblank_clock_win.cpp
-            vblank_clock_win.h)
+            vblank_clock_win.h
+            vrr_trial.h)
     target_link_libraries(${PROJECT_NAME} PRIVATE dwmapi)
 else()
     set(PACING_MAC_SOURCES

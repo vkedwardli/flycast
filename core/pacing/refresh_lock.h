@@ -82,6 +82,8 @@ bool refreshTick(int64_t ns);
 bool clockWanted();
 // Whether the screen follows the game (G-SYNC, FreeSync). There is nothing to lock to then.
 bool variableRate();
+// Whether the lock must pause, to find out if the screen would follow the game (vrr_trial.h)
+void pauseLock(bool pause);
 // Whether the game has a new frame for every refresh
 bool frameEveryRefresh();
 // How frames reach the screen

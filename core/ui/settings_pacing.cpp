@@ -49,18 +49,18 @@ static void note(const char *text)
 }
 
 // For settings that aren't needed while the screen follows the game
-static const char *takesOver() {
-	return pacing::nvidia::available() ? T("Takes over when G-SYNC is off") : T("Takes over when FreeSync is off");
+static const char *takesOver(const Status& status) {
+	return status.nvidia ? T("Takes over when G-SYNC is off") : T("Takes over when FreeSync is off");
 }
 
-static const char *methodName(Status::Method method)
+static const char *methodName(const Status& status)
 {
-	switch (method)
+	switch (status.method)
 	{
 	case Status::RefreshLock:
 		return T("In use: Refresh lock");
 	case Status::VariableRate:
-		return pacing::nvidia::available() ? T("In use: G-SYNC") : T("In use: FreeSync");
+		return status.nvidia ? T("In use: G-SYNC") : T("In use: FreeSync");
 	case Status::NewPacing:
 		return T("In use: Only the new frame pacing");
 	default:
@@ -75,7 +75,7 @@ static void statusSection(const Status& status)
 		ImGui::TextWrapped("%s", T("Start a game, then open this tab again to see which settings it uses."));
 		return;
 	}
-	ImGui::Text("%s", methodName(status.method));
+	ImGui::Text("%s", methodName(status));
 	ImGui::SameLine();
 	ShowHelpMarker(T("With G-SYNC or FreeSync, the screen follows the game. With the Refresh lock, the game follows the screen.\n"
 			"If you report a problem, please add a screenshot of this tab."));
@@ -119,7 +119,7 @@ static void pacingSection(const Status& status)
 		if (!status.rateFits)
 			note(strprintf(T("Not used at %d Hz"), status.screenHz).c_str());
 		else if (status.method == Status::VariableRate)
-			note(takesOver());
+			note(takesOver(status));
 	}
 	ImGui::Indent();
 #ifdef _WIN32
@@ -132,7 +132,7 @@ static void pacingSection(const Status& status)
 		if (status.fullscreen)
 			note(T("Not needed in full screen"));
 		else if (status.method == Status::VariableRate)
-			note(takesOver());
+			note(takesOver(status));
 	}
 #else
 	if (status.proMotion)

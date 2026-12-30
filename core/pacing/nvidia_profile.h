@@ -28,6 +28,8 @@ namespace pacing::nvidia
 enum GSync { Automatic, Always, Off };
 
 #ifdef _WIN32
+// A function of the driver's library, by its id. Null: not there
+void *function(u32 id);
 // Whether the driver has such profiles. The first call loads its library.
 bool available();
 // Brings the profile up to the settings. Removes Flycast's settings when the option or the new pacing was just turned off.

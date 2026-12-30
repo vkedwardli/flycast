@@ -102,6 +102,7 @@ constexpr u32 PresentMethod = 0x20d690f8;		// Vulkan and OpenGL, 1: through DXGI
 
 struct NvApi
 {
+	void *(*query)(u32);
 	int (*initialize)();
 	int (*createSession)(void **session);
 	int (*destroySession)(void *session);
@@ -126,8 +127,8 @@ struct NvApi
 #endif
 		if (dll == nullptr)
 			return false;
-		const auto query = (void *(*)(u32))(void *)GetProcAddress(dll, "nvapi_QueryInterface");
-		const auto get = [query](auto& function, u32 id) {
+		query = (void *(*)(u32))(void *)GetProcAddress(dll, "nvapi_QueryInterface");
+		const auto get = [this](auto& function, u32 id) {
 			*(void **)&function = query(id);
 			return function != nullptr;
 		};
@@ -345,6 +346,12 @@ void write(const Values& values, bool makeProfile, bool atStart)
 	changed = profile != nullptr && differsFromUse;
 }
 
+}
+
+void *function(u32 id)
+{
+	const NvApi *api = nvapi();
+	return api != nullptr ? api->query(id) : nullptr;
 }
 
 bool available() {

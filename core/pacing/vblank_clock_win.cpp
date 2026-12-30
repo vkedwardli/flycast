@@ -22,9 +22,13 @@
 
 #ifdef USE_FRAME_PACING
 #include "refresh_lock.h"
+#include "driver_vrr.h"
+#include "dx_present.h"
+#include "vrr_trial.h"
 #include "precise_wait.h"
 #include "cfg/option.h"
 #include "log/Log.h"
+#include "ui/gui.h"
 #include "windows/comptr.h"
 
 #include <dwmapi.h>
@@ -39,9 +43,26 @@ namespace pacing
 static std::atomic<HWND> gameWindow { nullptr };
 static std::atomic<int> moves { 0 };	// the window's changes, counted
 static std::atomic<bool> dx9Flips { false };
+static std::atomic<bool> nvidiaScreen { false };
+static std::atomic<bool> canTear { false };
+static std::atomic<bool> tearing { false };
 
 void setDX9Flips(bool flips) {
 	dx9Flips = flips;
+}
+
+bool onNvidiaScreen() {
+	return nvidiaScreen;
+}
+
+void setCanTear(bool can) {
+	canTear = can;
+}
+
+bool mayTear()
+{
+	// Without the wait for a refresh, a menu would run as fast as it can
+	return tearing && !gui_is_open();
 }
 
 bool fillsScreen(HWND hwnd)
@@ -202,11 +223,47 @@ int64_t refreshPeriod(HMONITOR screen)
 	return period;
 }
 
+// Lets the game's screen follow the game when its driver has that turned on. NVIDIA's needs no tearing for it, but a profile
+// (nvidia_profile.h).
+class ScreenVrr
+{
+public:
+	void check(HWND hwnd)
+	{
+		const HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+		// At 60 Hz, a screen that follows the game often has no time to show a 30 fps frame twice
+		const bool fits = canTear && config::VSync && !settings.input.fastForwardMode && lock.refresh > 0 && lock.refresh < 1'000'000'000 / 61
+				&& fillsScreen(hwnd) && GetForegroundWindow() == hwnd;
+		const bool changed = monitor != screen || lock.refresh != refresh;
+		// The user may have changed the driver's settings while another program was in front
+		if (changed || (fits && !fitted))
+			answer = askDriver(monitor);
+		screen = monitor;
+		refresh = lock.refresh;
+		fitted = fits;
+		nvidiaScreen = answer.driver == Driver::Nvidia;
+		const bool allowed = fits && !changed && answer.on && !nvidiaScreen;
+		const bool before = tearing;
+		tearing = trial.update(steadyNow(), allowed, variableRate());
+		pauseLock(trial.trying());
+		if (tearing != before)
+			INFO_LOG(RENDERER, "Frame pacing: frames %s", tearing ? "may tear, to see if the screen follows the game" : "can't tear");
+	}
+
+private:
+	HMONITOR screen = nullptr;
+	int64_t refresh = 0;
+	bool fitted = false;
+	DriverVrr answer;
+	VrrTrial trial;
+};
+
 static void clockThread()
 {
 	SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
 	ComPtr<IDXGIOutput> output;
 	Dot dot;
+	ScreenVrr screenVrr;
 	int seen = -1;
 	int64_t last = 0, checked = 0;
 	bool holdSteady = false;
@@ -236,6 +293,7 @@ static void clockThread()
 				setRefresh(period);
 				holdSteady = false;
 			}
+			screenVrr.check(hwnd);
 			// At 60 Hz, a screen that follows the game often has no time to show a 30 fps frame twice. The dot makes it steady,
 			// because Windows then draws every refresh.
 			if (variableRate() && lock.refresh > 1'000'000'000 / 61)

@@ -32,6 +32,7 @@ namespace pacing
 
 static std::atomic<int64_t> clockTime { 0 };	// a recent refresh. 0: the clock doesn't run
 static std::atomic<bool> variable { false };
+static std::atomic<bool> paused { false };
 static std::atomic<Path> path { Path::Desktop };
 static std::atomic<bool> everyRefresh { false };
 static std::atomic<bool> menuShown { true };	// a menu may have left a frame in the line to the screen
@@ -39,7 +40,7 @@ static std::atomic<bool> menuShown { true };	// a menu may have left a frame in 
 int64_t refreshNear(int64_t ns)
 {
 	const int64_t clock = clockTime;
-	return clock != 0 && !variable && std::llabs(ns - clock) < 200'000'000 ? clock : 0;
+	return clock != 0 && !variable && !paused && std::llabs(ns - clock) < 200'000'000 ? clock : 0;
 }
 
 bool clockWanted() {
@@ -48,6 +49,10 @@ bool clockWanted() {
 
 bool variableRate() {
 	return variable;
+}
+
+void pauseLock(bool pause) {
+	paused = pause;
 }
 
 bool frameEveryRefresh() {
