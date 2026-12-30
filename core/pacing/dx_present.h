@@ -34,17 +34,11 @@ namespace pacing
 // After each present, which started at ns: read when the screen showed the last frames
 void dx11Presented(IDXGISwapChain *swapchain, HWND hwnd, int64_t ns);
 void dx9Presented(IDirect3DDevice9 *device, HWND hwnd, int64_t ns);
-// Whether the renderer can present frames that may tear
-void setCanTear(bool can);
-// Before a present, with VSync on: whether this frame may tear, so that the screen follows the game (vblank_clock_win.cpp)
-bool mayTear();
 
 #else
 
 inline void shortSleep() {}
 inline void dx11Presented(IDXGISwapChain *swapchain, HWND hwnd, int64_t ns) {}
-inline void setCanTear(bool can) {}
-inline bool mayTear() { return false; }
 
 #endif
 }

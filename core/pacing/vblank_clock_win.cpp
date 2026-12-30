@@ -23,7 +23,6 @@
 #ifdef USE_FRAME_PACING
 #include "refresh_lock.h"
 #include "driver_vrr.h"
-#include "dx_present.h"
 #include "vrr_trial.h"
 #include "precise_wait.h"
 #include "cfg/option.h"
@@ -32,7 +31,6 @@
 #include "oslib/i18n.h"
 #include "oslib/oslib.h"
 #include "stdclass.h"
-#include "ui/gui.h"
 #include "windows/comptr.h"
 
 #include <dwmapi.h>
@@ -66,10 +64,8 @@ void setCanTear(bool can) {
 	canTear = can;
 }
 
-bool mayTear()
-{
-	// Without the wait for a refresh, a menu would run as fast as it can
-	return tearing && !gui_is_open();
+bool mayTear() {
+	return tearing;
 }
 
 bool fillsScreen(HWND hwnd)
@@ -268,7 +264,7 @@ private:
 	{
 		const VrrTrial before = trial;
 		tearing = trial.update(now, allowed, variableRate());
-		pauseLock(trial.trying());
+		pauseLock(trial.needsNoLock());
 		const char *name = vrrName(answer.driver);
 		const int number = trial.number();
 		if (trial.trying() && !before.trying())

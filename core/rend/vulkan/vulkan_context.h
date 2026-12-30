@@ -241,6 +241,7 @@ private:
 	u32 height = 0;
 	bool resized = false;
 	bool swapOnVSync = true;
+	bool mayTear = false;	// with VSync on (pacing::mayTear)
 	vk::UniqueInstance instance;
 	vk::PhysicalDevice physicalDevice;
 

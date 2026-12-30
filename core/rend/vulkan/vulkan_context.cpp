@@ -1066,7 +1066,8 @@ vk::PresentModeKHR VulkanContext::ChoosePresentMode()
 	const auto supported = [&modes](vk::PresentModeKHR mode) {
 		return std::find(modes.begin(), modes.end(), mode) != modes.end();
 	};
-	if (!swapOnVSync)
+	pacing::setCanTear(supported(vk::PresentModeKHR::eImmediate));
+	if (!swapOnVSync || mayTear)
 	{
 		if (supported(vk::PresentModeKHR::eImmediate))
 			return vk::PresentModeKHR::eImmediate;
@@ -1212,9 +1213,13 @@ void VulkanContext::Present() noexcept
 		}
 		renderDone = false;
 	}
-	if (swapOnVSync == (settings.input.fastForwardMode || !config::VSync))
+	const bool vsync = !settings.input.fastForwardMode && config::VSync;
+	const bool tear = pacing::mayTear();
+	if (swapOnVSync != vsync || mayTear != tear)
 	{
-		swapOnVSync = (!settings.input.fastForwardMode && config::VSync);
+		// Another present mode
+		swapOnVSync = vsync;
+		mayTear = tear;
 		resized = true;
 	}
 	if (resized)
@@ -1341,6 +1346,7 @@ void VulkanContext::PresentLastFrame()
 
 void VulkanContext::term()
 {
+	pacing::setCanTear(false);
 	lastFrameView = nullptr;
 	if (device && graphicsQueue)
 		WaitIdle();

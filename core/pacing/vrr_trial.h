@@ -32,22 +32,28 @@ public:
 	// Returns whether frames may tear.
 	bool update(int64_t now, bool allowed, bool variable)
 	{
-		const bool gap = now - last > MaxGap;	// a menu was open
+		if (now - last > MaxGap)
+			// A menu was open
+			started = now;
 		last = now;
 		if (!allowed)
+			state = Idle;
+		else switch (state)
 		{
-			state = Off;
-			return false;
-		}
-		switch (state)
-		{
-		case Off:
-			// A screen that already follows the game needs nothing
-			if (!variable && !gaveUp() && now >= nextTry)
-			{
-				state = Trying;
+		case Idle:
+			started = now;
+			state = gaveUp() || now < nextTry ? Pausing : Watching;
+			break;
+		case Watching:
+			// Some drivers let the screen follow the game without tearing. Then there is nothing to do
+			if (variable)
 				started = now;
-			}
+			else if (now - started >= WatchTime)
+				start(now);
+			break;
+		case Pausing:
+			if (!variable && !gaveUp() && now >= nextTry)
+				start(now);
 			break;
 		case Trying:
 			if (variable)
@@ -55,21 +61,19 @@ public:
 				state = On;
 				failures = 0;
 			}
-			else if (gap)
-				started = now;
 			else if (now - started >= TryTime)
 			{
 				// A loading screen can hide it, so try again later
 				failures++;
-				stop(now);
+				pause(now);
 			}
 			break;
 		case On:
 			if (!variable)
-				stop(now);
+				pause(now);
 			break;
 		}
-		return state != Off;
+		return trying() || on();
 	}
 	// Something has changed that can make a new try work
 	void reset() {
@@ -82,6 +86,10 @@ public:
 	bool on() const {
 		return state == On;
 	}
+	// A game that runs in step with the screen can hide that the screen follows it
+	bool needsNoLock() const {
+		return state == Watching || state == Trying;
+	}
 	// While trying: which try this is, from 1
 	int number() const {
 		return failures + 1;
@@ -90,21 +98,27 @@ public:
 		return failures >= MaxFailures;
 	}
 
+	static constexpr int64_t WatchTime = 3'000'000'000;
 	static constexpr int64_t TryTime = 2'500'000'000;
 	static constexpr int64_t Pause = 15'000'000'000;
 	static constexpr int64_t MaxGap = 1'000'000'000;
 	static constexpr int MaxFailures = 3;
 
 private:
-	enum { Off, Trying, On } state = Off;
+	enum { Idle, Watching, Pausing, Trying, On } state = Idle;
 	int64_t started = 0;
 	int64_t last = 0;
 	int64_t nextTry = INT64_MIN;
 	int failures = 0;
 
-	void stop(int64_t now)
+	void start(int64_t now)
 	{
-		state = Off;
+		state = Trying;
+		started = now;
+	}
+	void pause(int64_t now)
+	{
+		state = Pausing;
 		nextTry = now + Pause;
 	}
 };

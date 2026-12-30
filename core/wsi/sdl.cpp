@@ -115,6 +115,7 @@ bool SDLGLGraphicsContext::init()
 	}
 #endif
 	postInit();
+	pacing::setCanTear(true);
 #ifdef TARGET_MAC
 	if (pacing::enabled())
 		pacing::gllayer::init(sdlWindow);
@@ -179,8 +180,10 @@ bool SDLGLGraphicsContext::repeatFrame()
 
 void SDLGLGraphicsContext::changeGLSwapInterval()
 {
-	if (!gameSwapIntervalChanged && swapOnVSync == (!settings.input.fastForwardMode && config::VSync))
+	const bool tear = pacing::mayTear();
+	if (!gameSwapIntervalChanged && mayTear == tear && swapOnVSync == (!settings.input.fastForwardMode && config::VSync))
 		return;
+	mayTear = tear;
 	swapOnVSync = (!settings.input.fastForwardMode && config::VSync);
 	gameSwapIntervalChanged = false;
 	int swapInterval = 0;
@@ -188,7 +191,7 @@ void SDLGLGraphicsContext::changeGLSwapInterval()
 	{
 		if (pacing::enabled())
 			// Each frame goes at the next refresh, whatever the game's rate
-			swapInterval = 1;
+			swapInterval = mayTear ? 0 : 1;
 		else if (settings.display.refreshRate > 60.f)
 			swapInterval = settings.display.refreshRate / 60.f * gameSwapInterval;
 		else
@@ -202,6 +205,7 @@ void SDLGLGraphicsContext::changeGLSwapInterval()
 void SDLGLGraphicsContext::term()
 {
 	preTerm();
+	pacing::setCanTear(false);
 #ifdef TARGET_MAC
 	pacing::gllayer::term();
 #endif

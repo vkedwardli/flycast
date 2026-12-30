@@ -95,8 +95,14 @@ inline bool waitForRepeat() { return false; }
 #ifdef _WIN32
 // Main thread: how long afterPresent() waits for the GPU at most (GraphicsContext::waitGpu). 0: not at all
 int64_t gpuWaitTime();
+// The renderer says whether it can present frames that may tear, with VSync on
+void setCanTear(bool can);
+// Whether they should, so that the screen follows the game (vrr_trial.h). A renderer follows this at its next present.
+bool mayTear();
 #else
 inline int64_t gpuWaitTime() { return 0; }
+inline void setCanTear(bool can) {}
+inline bool mayTear() { return false; }
 #endif
 
 #ifdef _WIN32
@@ -130,6 +136,8 @@ inline bool waitForRepeat() { return false; }
 inline void beforePresent() {}
 inline void afterPresent() {}
 inline int64_t gpuWaitTime() { return 0; }
+inline void setCanTear(bool can) {}
+inline bool mayTear() { return false; }
 inline void beforeWindow(int x, int y) {}
 inline void setWindow(SDL_Window *window) {}
 inline Status status() { return {}; }

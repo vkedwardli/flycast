@@ -32,6 +32,14 @@ protected:
 		now += Step;
 		return trial.update(now, allowed, variable);
 	}
+	// Up to the first step that lets frames tear
+	void startTry()
+	{
+		for (int i = 0; i < 100; i++)
+			if (step(true, false))
+				return;
+		FAIL();
+	}
 	// How many of the next steps let frames tear
 	int count(int steps, bool variable)
 	{
@@ -48,28 +56,52 @@ TEST_F(VrrTrialTest, NotAllowed)
 		ASSERT_FALSE(step(false, i % 2 != 0));
 }
 
+TEST_F(VrrTrialTest, WatchesFirst)
+{
+	ASSERT_FALSE(step(true, false));
+	ASSERT_TRUE(trial.needsNoLock());
+	ASSERT_EQ(0, count((int)(VrrTrial::WatchTime / Step) - 1, false));
+	ASSERT_TRUE(step(true, false));
+	ASSERT_EQ(1, trial.number());
+}
+
+TEST_F(VrrTrialTest, LeavesAScreenAloneThatAlreadyFollows)
+{
+	ASSERT_EQ(0, count(1000, true));
+}
+
 TEST_F(VrrTrialTest, StaysOnWhenTheScreenFollows)
 {
-	ASSERT_TRUE(step(true, false));
+	startTry();
 	ASSERT_TRUE(trial.trying());
 	ASSERT_EQ(1000, count(1000, true));
-	ASSERT_FALSE(trial.trying());
+	ASSERT_TRUE(trial.on());
 }
 
 TEST_F(VrrTrialTest, GivesUpOnASteadyScreen)
 {
-	// Three short tries, then never again
-	const int steps = count(1000, false);
-	ASSERT_EQ(VrrTrial::MaxFailures * (int)(VrrTrial::TryTime / Step), steps);
+	// Three short tries, then never again. The lock is back
+	ASSERT_EQ(VrrTrial::MaxFailures * (int)(VrrTrial::TryTime / Step), count(1000, false));
+	ASSERT_TRUE(trial.gaveUp());
+	ASSERT_FALSE(trial.needsNoLock());
 	ASSERT_EQ(0, count(1000, false));
+}
+
+TEST_F(VrrTrialTest, UsesTheLockBetweenTries)
+{
+	startTry();
+	count((int)(VrrTrial::TryTime / Step), false);
+	ASSERT_FALSE(trial.trying());
+	ASSERT_FALSE(trial.needsNoLock());
+	startTry();
+	ASSERT_EQ(2, trial.number());
 }
 
 TEST_F(VrrTrialTest, TriesAgainAfterAChange)
 {
 	count(1000, false);
-	ASSERT_TRUE(trial.gaveUp());
 	trial.reset();
-	ASSERT_TRUE(step(true, false));
+	startTry();
 	ASSERT_EQ(1, trial.number());
 }
 
@@ -78,14 +110,14 @@ TEST_F(VrrTrialTest, AnotherProgramInFrontChangesNothing)
 	count(1000, false);
 	ASSERT_FALSE(step(false, false));
 	ASSERT_EQ(0, count(1000, false));
+	ASSERT_FALSE(trial.needsNoLock());
 }
 
 TEST_F(VrrTrialTest, AnInterruptedTryDoesNotCount)
 {
-	step(true, false);
-	step(true, false);
+	startTry();
 	ASSERT_FALSE(step(false, false));
-	ASSERT_TRUE(step(true, false));
+	startTry();
 	ASSERT_EQ(1, trial.number());
 	// A menu stops the updates
 	now += 60'000'000'000;
@@ -97,15 +129,10 @@ TEST_F(VrrTrialTest, AnInterruptedTryDoesNotCount)
 
 TEST_F(VrrTrialTest, GoesBackWhenTheScreenStopsFollowing)
 {
-	step(true, false);
+	startTry();
 	ASSERT_TRUE(step(true, true));
 	ASSERT_FALSE(step(true, false));
 	// Not at once again
 	ASSERT_EQ(0, count((int)(VrrTrial::Pause / Step) - 1, false));
 	ASSERT_TRUE(step(true, false));
-}
-
-TEST_F(VrrTrialTest, LeavesAScreenAloneThatAlreadyFollows)
-{
-	ASSERT_EQ(0, count(1000, true));
 }

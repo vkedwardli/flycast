@@ -43,5 +43,6 @@ private:
 
 	SDL_GLContext glcontext = nullptr;
 	bool swapOnVSync = false;
+	bool mayTear = false;	// with VSync on (pacing::mayTear)
 	void *frameDoneSync = nullptr;	// for waitGpu()
 };
