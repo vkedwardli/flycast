@@ -17,6 +17,7 @@
     along with Flycast.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include "pacing.h"
+#include "even_rate.h"
 
 #ifdef USE_FRAME_PACING
 #include "refresh_lock.h"
@@ -28,6 +29,10 @@
 #include "cfg/option.h"
 #include "hw/sh4/sh4_sched.h"
 #include "ui/gui.h"
+#include "log/Log.h"
+#include "oslib/i18n.h"
+#include "oslib/oslib.h"
+#include "stdclass.h"
 #include "wsi/context.h"
 
 #include <SDL.h>
@@ -37,6 +42,9 @@
 #include <algorithm>
 #include <deque>
 #endif
+#include <set>
+#include <tuple>
+#include <vector>
 
 namespace pacing
 {
@@ -55,6 +63,8 @@ bool enabled()
 		state = wanted();
 	return state != 0;
 }
+
+static void hintUneven();
 
 bool update()
 {
@@ -82,6 +92,7 @@ bool update()
 		watchScreen(gameWindow, false);
 	}
 #endif
+	hintUneven();
 	return changed;
 }
 
@@ -166,12 +177,12 @@ static struct Frames
 	void add(int64_t ns) {
 		times[count++ % N] = ns;
 	}
-	int fps() const
-	{
-		if (count < N)
-			return 0;
-		const int64_t span = times[(count - 1) % N] - times[count % N];
-		return (int)std::lround((N - 1) * 1e9 / span);
+	// The mean time between two. 0: unknown
+	double gap() const {
+		return count < N ? 0 : (times[(count - 1) % N] - times[count % N]) / (N - 1.0);
+	}
+	int fps() const {
+		return gap() <= 0 ? 0 : (int)std::lround(1e9 / gap());
 	}
 } frames;
 
@@ -244,6 +255,89 @@ void afterPresent()
 #endif
 }
 
+// The rates that the window's screen has at its present size
+static std::vector<int> screenRates()
+{
+	std::vector<int> rates;
+	const int screen = gameWindow != nullptr ? SDL_GetWindowDisplayIndex(gameWindow) : -1;
+	SDL_DisplayMode now, mode;
+	if (screen < 0 || SDL_GetDesktopDisplayMode(screen, &now) != 0)
+		return rates;
+	for (int i = 0; i < SDL_GetNumDisplayModes(screen); i++)
+		if (SDL_GetDisplayMode(screen, i, &mode) == 0 && mode.w == now.w && mode.h == now.h)
+			rates.push_back(mode.refresh_rate);
+	return rates;
+}
+
+static void checkEven(Status& status)
+{
+	const int64_t vblank = lock.game, refresh = lock.refresh;
+	if (vblank <= 0 || refresh <= 0 || frames.gap() <= 0)
+		return;
+	status.gameHz = (int)std::lround(1e9 / vblank);
+	if (!enabled() || !lockWanted() || variableRate())
+		return;
+	// A new frame every so many vblanks. Not a whole number: the game's own frames are uneven
+	const double vblanks = frames.gap() / vblank;
+	const double whole = std::round(vblanks);
+	if (whole < 1 || std::abs(vblanks - whole) > 0.05)
+		return;
+	status.uneven = !fitsEvenly(1e9 / vblank / whole, 1e9 / refresh);
+	if (!status.uneven)
+		return;
+#ifdef _WIN32
+	status.betterFullscreen = !status.fullscreen && followsFullscreen();
+#else
+	status.betterFullscreen = !status.fullscreen && variableScreen().follows;
+#endif
+	// One that also fits when the game's frame rate changes
+	status.betterHz = bestRate(1e9 / vblank, screenRates());
+}
+
+std::string unevenAdvice(const Status& status)
+{
+	if (status.betterFullscreen && status.betterHz != 0)
+		return strprintf(i18n::T("For smooth motion, play in full screen or set your screen to %d Hz"), status.betterHz);
+	if (status.betterFullscreen)
+		return i18n::T("For smooth motion, play in full screen");
+	if (status.betterHz != 0)
+		return strprintf(i18n::T("For smooth motion, set your screen to %d Hz"), status.betterHz);
+	return {};
+}
+
+// Main thread, once per loop: tells the user when the game can't be smooth on this screen, and what helps
+static void hintUneven()
+{
+	static int64_t checked;
+	static int seconds;
+	static std::set<std::tuple<int, int, bool>> hinted;	// once until Flycast closes
+	const int64_t now = steadyNow();
+	if (now - checked < 1'000'000'000)
+		return;
+	checked = now;
+	if (gui_is_open() || lastWake() == 0)
+	{
+		seconds = 0;
+		return;
+	}
+	const Status status = pacing::status();
+	bool uneven = status.uneven;
+#ifdef _WIN32
+	// The screen may still start to follow the game
+	if (status.fullscreen && followsFullscreen() && status.vrr == Status::Nothing)
+		uneven = false;
+#endif
+	seconds = uneven ? seconds + 1 : 0;
+	if (seconds < 5)
+		return;
+	const std::string advice = unevenAdvice(status);
+	if (advice.empty() || !hinted.insert({ status.gameHz, status.screenHz, status.fullscreen }).second)
+		return;
+	NOTICE_LOG(RENDERER, "Frame pacing: a %d Hz game doesn't fit a %d Hz screen", status.gameHz, status.screenHz);
+	os_notify(strprintf(i18n::T("This %d Hz game doesn't fit your %d Hz screen"), status.gameHz, status.screenHz).c_str(), 8000,
+			advice.c_str());
+}
+
 Status status()
 {
 	Status status;
@@ -276,6 +370,7 @@ Status status()
 	else
 		status.method = Status::NewPacing;
 	status.rateFits = lockFits();
+	checkEven(status);
 	return status;
 }
 

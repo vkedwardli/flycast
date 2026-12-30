@@ -33,6 +33,8 @@ int64_t refreshPeriod(HMONITOR screen);
 bool fillsScreen(HWND hwnd);
 // Fills in what the driver says about the game's screen
 void screenVrrStatus(Status& status);
+// Whether that screen would follow the game in full screen, as far as the driver says
+bool followsFullscreen();
 // Whether DX9's frames can go straight to the screen
 void setDX9Flips(bool flips);
 

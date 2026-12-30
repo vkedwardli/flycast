@@ -88,10 +88,12 @@ static void statusSection(const Status& status)
 		ImGui::Text(T("Screen: up to %d Hz, follows the game"), status.screenHz);
 	else if (status.canVary)
 		ImGui::Text(status.screenSteady ? T("Screen: steady %d Hz (%s)") : T("Screen: up to %d Hz (%s)"), status.screenHz, status.vrrName);
-	else if (!status.rateFits && status.method == Status::NewPacing && config::RefreshLock && config::VSync)
-		ImGui::Text(T("Screen: steady %d Hz. %d fps doesn't fit it evenly"), status.screenHz, status.gameFps);
 	else
 		ImGui::Text(T("Screen: steady %d Hz"), status.screenHz);
+
+	if (status.uneven)
+		ImGui::TextWrapped("%s %s", strprintf(T("This %d Hz game doesn't fit your %d Hz screen."), status.gameHz, status.screenHz).c_str(),
+				pacing::unevenAdvice(status).c_str());
 
 	if (status.vrr == Status::Failed)
 		ImGui::TextWrapped(T("%s is on, but your screen doesn't follow the game. Check that it is also on in the screen's own menu."), status.vrrName);

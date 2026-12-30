@@ -22,6 +22,7 @@
 #include "types.h"
 
 #include <cstdint>
+#include <string>
 
 #if defined(USE_SDL) && !defined(LIBRETRO) \
 	&& ((defined(_WIN32) && !defined(TARGET_UWP)) || defined(TARGET_MAC))
@@ -48,6 +49,11 @@ struct Status
 	Vrr vrr = Nothing;			// Windows. Failed: on, but the screen stays steady. NotOn: the screen can do it
 	bool dot = false;			// Windows: the dot is on the screen (vblank_clock_win.cpp)
 	int gameFps = 0;
+	bool uneven = false;		// frames can't all stay on the screen equally long, see even_rate.h
+	int gameHz = 0;				// the game's vblanks per second
+	// When uneven, what would help. False and 0: nothing known
+	bool betterFullscreen = false;	// the screen follows the game there
+	int betterHz = 0;				// a rate that this screen has
 	bool fullscreen = false;
 };
 
@@ -116,6 +122,8 @@ inline void beforeWindow(int x, int y) {}
 void setWindow(SDL_Window *window);
 
 Status status();
+// What the user can do when a game is uneven. Empty: nothing known
+std::string unevenAdvice(const Status& status);
 
 #else
 

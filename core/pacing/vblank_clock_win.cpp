@@ -46,6 +46,7 @@ static std::atomic<HWND> gameWindow { nullptr };
 static std::atomic<int> moves { 0 };	// the window's changes, counted
 static std::atomic<bool> dx9Flips { false };
 static std::atomic<Driver> screenDriver { Driver::Unknown };
+static std::atomic<bool> screenFollows { false };
 static std::atomic<Status::Vrr> screenVrr { Status::Nothing };
 static std::atomic<bool> canTear { false };
 static std::atomic<bool> tearing { false };
@@ -58,6 +59,10 @@ void screenVrrStatus(Status& status)
 {
 	status.vrrName = vrrName(screenDriver);
 	status.vrr = screenVrr;
+}
+
+bool followsFullscreen() {
+	return screenFollows;
 }
 
 void setCanTear(bool can) {
@@ -255,6 +260,9 @@ public:
 		refresh = lock.refresh;
 		fitted = fits;
 		screenDriver = answer.driver;
+		screenFollows = lock.refresh > 0 && lock.refresh < 1'000'000'000 / 61 && !trial.gaveUp()
+				&& (answer.driver == Driver::Nvidia ? answer.capable && config::NvidiaGSync != nvidia::Off && !nvidia::refused()
+						: canTear && answer.on);
 		tryTearing(now, fits && !changed && canTear && answer.on && answer.driver != Driver::Nvidia);
 		hint(now, fits && !changed);
 	}

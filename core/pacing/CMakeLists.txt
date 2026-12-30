@@ -6,6 +6,7 @@ if(LIBRETRO OR NOT (TARGET_MAC OR (WIN32 AND NOT WINDOWS_STORE)))
 endif()
 
 target_sources(${PROJECT_NAME} PRIVATE
+        even_rate.h
         pacing.cpp
         precise_wait.cpp
         precise_wait.h
