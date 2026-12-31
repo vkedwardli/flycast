@@ -51,6 +51,7 @@ private:
 	bool isMaster() const { return boardId == 0; }
 	bool isSlave() const { return boardId != 0; }
 	void startSlave();
+	int nextSyncCycles();
 	static int schedCallback(int tag, int cycles, int jitter, void *arg);
 
 	int boardId = 0;

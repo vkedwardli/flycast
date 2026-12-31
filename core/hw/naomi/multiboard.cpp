@@ -43,6 +43,10 @@
 using namespace i18n;
 
 constexpr int BaseSyncCycles = 836208;	// 4 times per frame
+// When F355's boards start, the main one tests the memory they share. It gives the others 1 ms to get out of the way, so they
+// must see its request and act on it within that time.
+constexpr int StartSyncCycles = SH4_MAIN_CLOCK / 2500;
+constexpr int StartMeetings = 30 * 2500;	// 30 s. The last test comes 12 s after the boards were reset.
 constexpr u32 G1_BASE = 0x05F7080;
 constexpr u32 G2_BASE = 0x1010000;
 
@@ -283,6 +287,8 @@ struct SharedMemory
 	std::atomic<bool> boardReady[4];
 	std::atomic<int> boardCount;
 	std::atomic<u32> meetings;		// how many times all boards have met
+	std::atomic<int> syncCycles;	// until the next time
+	std::atomic<int> startMeetings;	// how many more at the rate for the start
 	std::atomic<bool> exit;
 	u16 data[MEM_SIZE];
 	PipeData<std::pair<u16, bool>, 16> keyboardEvents;
@@ -405,24 +411,23 @@ Multiboard::Multiboard()
 	{
 		new (sharedMem) SharedMemory();
 		sharedMem->boardReady[1] = sharedMem->boardReady[2] = sharedMem->boardReady[3] = true;
+		sharedMem->syncCycles = BaseSyncCycles;
+		sharedMem->startMeetings = StartMeetings;
 	}
+#ifdef _WIN32
+	// Test only: ask Windows not to slow this board down when its window is in the background
+	if (std::getenv("GDXSV_TEST_MBFAST") != nullptr)
+	{
+		PROCESS_POWER_THROTTLING_STATE state{};
+		state.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+		state.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+		const BOOL ok = SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &state, sizeof(state));
+		NOTICE_LOG(NAOMI, "Board %d: no background slowdown: %d", boardId, (int)ok);
+	}
+#endif
 	schedId = sh4_sched_register(0, schedCallback, this);
 	sh4_sched_request(schedId, BaseSyncCycles);
 	keyboard = std::make_unique<MultiKeyboard>(sharedMem->keyboardEvents);
-}
-
-// GDXSV_TEST_MBSYNC="<cycles>[:<meetings>:<cycles after that many>]"
-static int testPeriod(u32 meetings, int period)
-{
-	static int first, count, then;
-	static const bool on = [] {
-		const char *v = std::getenv("GDXSV_TEST_MBSYNC");
-		const int n = v == nullptr ? 0 : sscanf(v, "%d:%d:%d", &first, &count, &then);
-		if (n == 1)
-			count = std::numeric_limits<int>::max();
-		return n > 0;
-	}();
-	return !on ? period : meetings < (u32)count ? first : then;
 }
 
 int Multiboard::schedCallback(int tag, int cycles, int jitter, void *arg)
@@ -430,12 +435,7 @@ int Multiboard::schedCallback(int tag, int cycles, int jitter, void *arg)
 	Multiboard *multiboard = (Multiboard *)arg;
 	MEASURE_TRACE("mbpc", p_sh4rcb->cntx.pc & 0x1fffffff);
 	multiboard->syncWait();
-	// The game isn't known yet when the boards are created.
-	// F355: at startup the main board waits 1 ms for the others to answer. They see its request at the end of a period and
-	// answer in the next one.
-	if (settings.content.gameId.compare(0, 4, "F355") == 0)
-		return testPeriod(multiboard->sharedMem->meetings, SH4_MAIN_CLOCK / 2500);
-	return BaseSyncCycles;
+	return multiboard->sharedMem->syncCycles;
 }
 
 void Multiboard::startSlave()
@@ -522,6 +522,20 @@ void Multiboard::startSlave()
 
 void sdlReceiveSlaveKeyboardEvent(u16 scancode, bool pressed);
 
+// Called once per meeting, so all boards use the same value
+int Multiboard::nextSyncCycles()
+{
+	if (settings.content.gameId.compare(0, 4, "F355") != 0)
+		return BaseSyncCycles;
+	static int start = StartSyncCycles, game = BaseSyncCycles / 2;
+	static const bool test = [] { const char *v = std::getenv("GDXSV_TEST_MBSYNC"); return v != nullptr && sscanf(v, "%d:%d", &start, &game) == 2; }();
+	(void)test;
+	if (sharedMem->startMeetings <= 0)
+		return game;
+	sharedMem->startMeetings--;
+	return start;
+}
+
 void Multiboard::syncWait()
 {
 	if (isMaster() && !slaveStarted) {
@@ -541,6 +555,7 @@ void Multiboard::syncWait()
 			// The last one to arrive lets them all go, once
 			for (int i = 0; i < sharedMem->boardCount; i++)
 				sharedMem->boardReady[i] = false;
+			sharedMem->syncCycles = nextSyncCycles();
 			sharedMem->meetings++;
 			sharedMem->cond.notify_all();
 		}
@@ -894,7 +909,10 @@ void Multiboard::reset()
 {
 	MEASURE_TRACE("mbreset", boardId);
 	if (isSlave())
+	{
 		sharedMem->status.fetch_and(~(0x10 << boardId));
+		sharedMem->startMeetings = StartMeetings;
+	}
 }
 
 void Multiboard::keyboardEvent(u16 code, bool pressed) {
