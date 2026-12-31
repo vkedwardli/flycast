@@ -407,7 +407,9 @@ Multiboard::Multiboard()
 		sharedMem->boardSynced[1] = sharedMem->boardSynced[2] = sharedMem->boardSynced[3] = true;
 	}
 	if (settings.content.gameId.substr(0, 4) == "F355")
-		syncCycles = BaseSyncCycles / 2;
+		// At startup the main board waits 1 ms for the others to answer. They see its request in the next period and answer
+		// in the one after that.
+		syncCycles = SH4_MAIN_CLOCK / 2500;
 	else
 		syncCycles = BaseSyncCycles;
 	if (const char *more = std::getenv("GDXSV_TEST_MBSYNC"))
