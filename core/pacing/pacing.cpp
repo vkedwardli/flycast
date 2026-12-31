@@ -247,13 +247,15 @@ void beforePresent()
 		otherPresent();
 		return;
 	}
-	if (variableRate() || gpuWaitTime() > 0)
+	if (variableRate() || gpuWaitTime() > 0 || settings.naomi.slave)
 		context->endDrawing();
 	// Before a wait for the last frame: the lock needs the time at which this one was ready
 	lockBeforePresent(steadyNow());
 	context->waitPresentReady();
 	if (variableRate())
 		waitFrameTime(context);
+	else if (settings.naomi.slave)
+		preciseWait(boardPresentTime(steadyNow()));
 #endif
 }
 

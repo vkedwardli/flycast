@@ -277,6 +277,32 @@ int64_t takeFrameWake()
 	return isNew ? frameWake : 0;
 }
 
+// The main board's clock sets when the vblanks of the other boards start, anywhere between two refreshes. So their frames go
+// to the screen 1 ms after a refresh, always the same one after their vblank.
+int64_t boardPresentTime(int64_t readyNs)
+{
+	const int64_t vblank = takeFrameWake(), clock = refreshNear(readyNs), refresh = lock.refresh;
+	if (vblank == 0 || clock == 0 || refresh <= 0 || !lockWanted())
+		return 0;
+	const auto nearestSlot = [&](int64_t ns) {
+		return clock + 1'000'000 + std::llround((double)(ns - clock - 1'000'000) / refresh) * refresh;
+	};
+	static int64_t slot, slotVblank;
+	static int late, early;		// frames in a row
+	slot = nearestSlot(slot + vblank - slotVblank);
+	slotVblank = vblank;
+	const int64_t left = slot - readyNs;
+	late = left < 0 ? late + 1 : 0;
+	early = left > refresh + 1'000'000 ? early + 1 : 0;
+	if (late >= 3 || early >= 60 || std::llabs(left) > 3 * refresh)
+	{
+		late = early = 0;
+		slot = nearestSlot(readyNs + refresh / 2 + 500'000);
+	}
+	MEASURE_TRACE("hold", (slot - readyNs) / 1000);
+	return slot;
+}
+
 int64_t gpuWaitTime()
 {
 	if (lock.grid == 0 || presentTime == 0 || refreshNear(presentTime) == 0)

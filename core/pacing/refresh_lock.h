@@ -100,6 +100,8 @@ bool dotShown();
 
 // Render thread: that vblank's start, once for each new frame. 0: none
 int64_t takeFrameWake();
+// Render thread, on a cabinet's other boards: when to present a frame that is ready. 0: at once
+int64_t boardPresentTime(int64_t readyNs);
 // Render thread, around each present
 void otherPresent();	// a menu
 void lockBeforePresent(int64_t ns);
