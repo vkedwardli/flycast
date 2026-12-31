@@ -103,6 +103,13 @@ static int64_t lockedNext(int64_t due, int64_t period, bool netplay)
 	return next - (int64_t)std::clamp(off * 0.1, -250000.0, 250000.0);
 }
 
+// Netplay: how far the lock is ahead of the game's own speed, or of the other player
+static int64_t ahead;
+
+void lockWaited(int64_t ns) {
+	ahead += ns;
+}
+
 int64_t lockNext(int64_t due, int64_t period, bool netplay)
 {
 	const int64_t refresh = lock.refresh;
@@ -112,7 +119,6 @@ int64_t lockNext(int64_t due, int64_t period, bool netplay)
 	const int stuck = lock.drain.exchange(0);
 	if (stuck > 0)
 		MEASURE_TRACE("ldrain", stuck);
-	static int64_t ahead;	// netplay: how far the lock is ahead of the game's own speed
 	if (!netplay)
 	{
 		ahead = 0;

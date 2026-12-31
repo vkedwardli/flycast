@@ -53,6 +53,8 @@ extern Lock lock;
 
 // Emulation thread: when the next vblank starts. due: when the last one did, period: the game's own time between them
 int64_t lockNext(int64_t due, int64_t period, bool netplay);
+// Emulation thread, in netplay: the game waited this long for the other player
+void lockWaited(int64_t ns);
 // Emulation thread, to start over after a stall: the last time before ns where a vblank may start
 int64_t lockRestart(int64_t ns);
 // Render thread, before a new frame's present: whether to leave this frame out

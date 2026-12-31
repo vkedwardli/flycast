@@ -55,7 +55,7 @@ static std::atomic<int64_t> wake { 0 };
 static SDL_Window *gameWindow;
 
 static bool wanted() {
-	return config::NewFramePacing && config::ThreadedRendering && !settings.naomi.multiboard;
+	return config::NewFramePacing && config::ThreadedRendering;
 }
 
 bool enabled()
@@ -140,9 +140,15 @@ void waitForVblank(bool netplay)
 		wake = 0;
 		return;
 	}
+	const int64_t now = steadyNow();
+	if (settings.naomi.slave)
+	{
+		// The boards of a cabinet wait for each other several times per frame, so the main board's clock is enough for all
+		wake = now;
+		return;
+	}
 	if (due == 0)
 		setRealtimeThread(true);
-	const int64_t now = steadyNow();
 	int64_t next = due != 0 ? lockNext(due, period, netplay) : now;
 	// More than a vblank behind, after a load or a stall: start over. To catch up would show the next frames too fast.
 	if (now - next > period)
@@ -158,6 +164,13 @@ void delayVblank(int64_t ns)
 {
 	if (due != 0)
 		due += ns;
+}
+
+void waitedForPlayer(int64_t ns)
+{
+	// Less is only the time to look for the data. A longer stall starts over in waitForVblank.
+	if (due != 0 && ns > 250'000 && ns < 16'000'000)
+		lockWaited(ns);
 }
 
 bool showFrame(int64_t wake, bool newFrame)

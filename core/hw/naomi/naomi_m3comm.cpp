@@ -33,6 +33,7 @@
 #include "oslib/oslib.h"
 #include "oslib/i18n.h"
 #include "ui/measure.h"
+#include "pacing/pacing.h"
 
 #include <chrono>
 #include <memory>
@@ -300,6 +301,7 @@ void NaomiM3Comm::vblank()
 		// Microseconds of waiting for the other cabinet. Negative: nothing came
 		const long long waited = std::chrono::duration_cast<std::chrono::microseconds>(the_clock::now() - start).count();
 		MEASURE_TRACE("netwait", received ? waited : -1 - waited);
+		pacing::waitedForPlayer(std::chrono::nanoseconds(the_clock::now() - start).count());
 		sendNetwork();
 	} catch (const FlycastException& e) {
 		comm_status1 = 0;
