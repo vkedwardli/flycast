@@ -808,7 +808,7 @@ void rend_vblank()
 	render_called = false;
 	measure_vblank();
 	if (rend_is_enabled())
-		pacing::waitForVblank(ggpo::active() || (settings.network.online && settings.platform.isArcade()));
+		pacing::waitForVblank(ggpo::active());
 	measure_vblank_waited();
 	emu.vblank();
 	swapIntervalDetector.vblank();

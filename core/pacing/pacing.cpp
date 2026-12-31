@@ -166,10 +166,10 @@ void delayVblank(int64_t ns)
 		due += ns;
 }
 
-void waitedForPlayer(int64_t ns)
+void waitedForCabinet(int64_t ns)
 {
-	// Less is only the time to look for the data. A longer stall starts over in waitForVblank.
-	if (due != 0 && ns > 250'000 && ns < 16'000'000)
+	// A longer stall starts over in waitForVblank
+	if (due != 0 && ns < 16'000'000)
 		lockWaited(ns);
 }
 

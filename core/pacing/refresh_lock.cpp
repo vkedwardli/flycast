@@ -103,11 +103,10 @@ static int64_t lockedNext(int64_t due, int64_t period, bool netplay)
 	return next - (int64_t)std::clamp(off * 0.1, -250000.0, 250000.0);
 }
 
-// Netplay: how far the lock is ahead of the game's own speed, or of the other player
-static int64_t ahead;
+static int64_t waited;	// in the last vblank, for a linked cabinet
 
 void lockWaited(int64_t ns) {
-	ahead += ns;
+	waited = ns;
 }
 
 int64_t lockNext(int64_t due, int64_t period, bool netplay)
@@ -119,9 +118,20 @@ int64_t lockNext(int64_t due, int64_t period, bool netplay)
 	const int stuck = lock.drain.exchange(0);
 	if (stuck > 0)
 		MEASURE_TRACE("ldrain", stuck);
+	static int64_t ahead;	// netplay: how far the lock is ahead of the game's own speed
 	if (!netplay)
 	{
 		ahead = 0;
+		// The link keeps two cabinets together. The faster one falls back by its wait, or by a refresh when it is locked: then it
+		// needn't wait again for a while.
+		if (lock.grid == 0)
+			next += waited > 100'000 ? waited : 0;
+		else if (waited > 1'000'000 && stuck == 0)
+		{
+			MEASURE_TRACE("lslip", waited / 1000);
+			next += refresh;
+		}
+		waited = 0;
 		return next + stuck * refresh;
 	}
 	if (stuck > 0)
