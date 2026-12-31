@@ -725,7 +725,8 @@ bool Multiboard::writeG1(u32 addr, u32 data, u32 size)
 		if (isSlave())
 		{
 			DEBUG_LOG(NAOMI, "[%d] MBOARD_STATUS = %x", boardId, data);
-			MEASURE_TRACE("mbslv", data);
+			if (data != 4 || (sharedMem->status & (0x10 << boardId)) == 0)
+				MEASURE_TRACE("mbslv", data);
 			switch (data)
 			{
 			case 3: // clear GDROM interrupt
