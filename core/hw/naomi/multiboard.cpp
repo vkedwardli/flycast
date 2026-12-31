@@ -410,6 +410,8 @@ Multiboard::Multiboard()
 		syncCycles = BaseSyncCycles / 2;
 	else
 		syncCycles = BaseSyncCycles;
+	if (const char *more = std::getenv("GDXSV_TEST_MBSYNC"))
+		syncCycles /= std::max(std::atoi(more), 1);
 	schedId = sh4_sched_register(0, schedCallback, this);
 	sh4_sched_request(schedId, syncCycles);
 	keyboard = std::make_unique<MultiKeyboard>(sharedMem->keyboardEvents);
@@ -773,7 +775,10 @@ u32 Multiboard::readG2Ext(u32 addr, u32 size)
 			u16 v = 0xff00 | sharedMem->status;
 			static u16 lastStatus;
 			if (v != lastStatus)
+			{
 				MEASURE_TRACE("mbread", v);
+				MEASURE_TRACE("mbcyc", sh4_sched_now64() & 0x7fffffff);
+			}
 			lastStatus = v;
 			return v;
 		}
@@ -811,6 +816,7 @@ void Multiboard::writeG2Ext(u32 addr, u32 data, u32 size)
 			verify(size == 2);
 			MEASURE_TRACE("mbold", sharedMem->status);
 			MEASURE_TRACE("mbset", data);
+			MEASURE_TRACE("mbcyc", sh4_sched_now64() & 0x7fffffff);
 			sharedMem->status = data;
 		}
 		break;
