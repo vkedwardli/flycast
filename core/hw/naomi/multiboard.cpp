@@ -449,10 +449,11 @@ Multiboard::Multiboard()
 	// Test only: ask Windows not to slow this board down when its window is in the background
 	if (std::getenv("GDXSV_TEST_MBFAST") != nullptr)
 	{
-		PROCESS_POWER_THROTTLING_STATE state{};
-		state.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
-		state.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
-		const BOOL ok = SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &state, sizeof(state));
+		// The headers for older Windows versions don't have this call
+		struct { ULONG version = 1, controlMask = 1 /* execution speed */, stateMask = 0; } state;
+		using Set = BOOL (WINAPI *)(HANDLE, int, LPVOID, DWORD);
+		const auto set = (Set)(void *)GetProcAddress(GetModuleHandleA("kernel32.dll"), "SetProcessInformation");
+		const BOOL ok = set != nullptr && set(GetCurrentProcess(), 4 /* ProcessPowerThrottling */, &state, sizeof(state));
 		NOTICE_LOG(NAOMI, "Board %d: no background slowdown: %d", boardId, (int)ok);
 	}
 #endif
