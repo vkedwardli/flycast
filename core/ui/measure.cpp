@@ -162,7 +162,9 @@ void measure_init()
 	const char *path = std::getenv("GDXSV_PERF_TRACE");
 	if (path == nullptr || *path == '\0')
 		return;
-	traceFile = fopen(path, "w");
+	// The boards of one cabinet inherit the variable: each gets its own file, <path>.<board>
+	const int board = config::loadInt("naomi", "BoardId");
+	traceFile = fopen(board == 0 ? path : (std::string(path) + "." + std::to_string(board)).c_str(), "w");
 	if (traceFile == nullptr)
 		return;
 	traceRows.reserve(1 << 16);
