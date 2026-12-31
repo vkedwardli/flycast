@@ -44,6 +44,7 @@ public:
 	bool dmaStart();
 	void reset();
 	void syncWait();
+	bool checkBankSwitch();
 	static void keyboardEvent(u16 code, bool pressed);
 
 private:

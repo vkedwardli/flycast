@@ -596,16 +596,22 @@ void Multiboard::syncWait()
 	}
 	else
 	{
-		const u16 newStatus = sharedMem->status;
-		if ((newStatus ^ g2status) & 1) {
-			// Bank switch
-			if ((1 << boardId) & newStatus) {
-				DEBUG_LOG(NAOMI, "[%d] Slave gdrom interrupt", boardId);
-				asic_RaiseInterrupt(holly_GDROM_CMD);
-			}
-		}
-		g2status = newStatus;
+		checkBankSwitch();
 	}
+}
+
+// Slaves only. Returns true if the master has switched banks since the last call.
+bool Multiboard::checkBankSwitch()
+{
+	const u16 newStatus = sharedMem->status;
+	const bool switched = (newStatus ^ g2status) & 1;
+	if (switched && ((1 << boardId) & newStatus))
+	{
+		DEBUG_LOG(NAOMI, "[%d] Slave gdrom interrupt", boardId);
+		asic_RaiseInterrupt(holly_GDROM_CMD);
+	}
+	g2status = newStatus;
+	return switched;
 }
 
 Multiboard::~Multiboard()
@@ -740,7 +746,9 @@ bool Multiboard::writeG1(u32 addr, u32 data, u32 size)
 				asic_CancelInterrupt(holly_GDROM_CMD);
 				break;
 			case 4: // board ready
-				sharedMem->status.fetch_or(0x10 << boardId);
+				// If the banks were just switched, this is still the answer to the switch before
+				if (!checkBankSwitch())
+					sharedMem->status.fetch_or(0x10 << boardId);
 				break;
 			default:
 				break;
