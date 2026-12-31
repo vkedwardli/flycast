@@ -32,6 +32,7 @@
 #include "emulator.h"
 #include "oslib/oslib.h"
 #include "oslib/i18n.h"
+#include "ui/measure.h"
 
 #include <chrono>
 #include <memory>
@@ -106,6 +107,7 @@ bool NaomiM3Comm::receiveNetwork()
 		return false;
 
 	*(u16*)&comm_ram[6] = swap16(packetNumber);
+	MEASURE_TRACE("netnum", packetNumber);
 	memcpy(&comm_ram[0x100 + slot_size], buf.get(), packet_size);
 
 	return true;
@@ -295,6 +297,9 @@ void NaomiM3Comm::vblank()
 		} while (!received && the_clock::now() - start < std::chrono::milliseconds(100));
 		if (!received)
 			INFO_LOG(NETWORK, "No data received");
+		// Microseconds of waiting for the other cabinet. Negative: nothing came
+		const long long waited = std::chrono::duration_cast<std::chrono::microseconds>(the_clock::now() - start).count();
+		MEASURE_TRACE("netwait", received ? waited : -1 - waited);
 		sendNetwork();
 	} catch (const FlycastException& e) {
 		comm_status1 = 0;
