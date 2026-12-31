@@ -443,6 +443,9 @@ Multiboard::Multiboard()
 		sharedMem->boardReady[1] = sharedMem->boardReady[2] = sharedMem->boardReady[3] = true;
 		sharedMem->boardSynced[1] = sharedMem->boardSynced[2] = sharedMem->boardSynced[3] = true;
 		sharedMem->syncCycles = BaseSyncCycles;
+		// Test only: GDXSV_TEST_MBDEV=<cycles>, 500000 is what 2.6 had
+		if (const char *v = std::getenv("GDXSV_TEST_MBDEV"); v != nullptr && atoi(v) > 1)
+			sharedMem->syncCycles = atoi(v);
 		sharedMem->startMeetings = StartMeetings;
 	}
 #ifdef _WIN32
