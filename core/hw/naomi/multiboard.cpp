@@ -425,6 +425,8 @@ int Multiboard::schedCallback(int tag, int cycles, int jitter, void *arg)
 	// The game isn't known yet when the boards are created.
 	// F355: at startup the main board waits 1 ms for the others to answer. They see its request at the end of a period and
 	// answer in the next one.
+	if (testRate() == 100)	// as in dev without the fix
+		return BaseSyncCycles;
 	if (settings.content.gameId.compare(0, 4, "F355") == 0)
 		return SH4_MAIN_CLOCK / 2500 / testRate();
 	return BaseSyncCycles;
