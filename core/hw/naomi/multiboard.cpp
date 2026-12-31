@@ -17,6 +17,7 @@
     along with Flycast.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "multiboard.h"
+#include "ui/measure.h"
 
 #ifdef NAOMI_MULTIBOARD
 #include "cfg/cfg.h"
@@ -417,6 +418,7 @@ Multiboard::Multiboard()
 int Multiboard::schedCallback(int tag, int cycles, int jitter, void *arg)
 {
 	Multiboard *multiboard = (Multiboard *)arg;
+	MEASURE_TRACE("mbpc", p_sh4rcb->cntx.pc & 0x1fffffff);
 	multiboard->syncWait();
 	return multiboard->syncCycles;
 }
@@ -721,6 +723,7 @@ bool Multiboard::writeG1(u32 addr, u32 data, u32 size)
 		if (isSlave())
 		{
 			DEBUG_LOG(NAOMI, "[%d] MBOARD_STATUS = %x", boardId, data);
+			MEASURE_TRACE("mbslv", data);
 			switch (data)
 			{
 			case 3: // clear GDROM interrupt
@@ -768,7 +771,10 @@ u32 Multiboard::readG2Ext(u32 addr, u32 size)
 			if (isSlave())
 				return 0;
 			u16 v = 0xff00 | sharedMem->status;
-			//DEBUG_LOG(NAOMI, "[%d] g2ext_readMem status_reg %x", boardId, v);
+			static u16 lastStatus;
+			if (v != lastStatus)
+				MEASURE_TRACE("mbread", v);
+			lastStatus = v;
 			return v;
 		}
 
@@ -803,6 +809,8 @@ void Multiboard::writeG2Ext(u32 addr, u32 data, u32 size)
 		DEBUG_LOG(NAOMI, "[%d] G2_STATUS write %x", boardId, data);
 		if (isMaster()) {
 			verify(size == 2);
+			MEASURE_TRACE("mbold", sharedMem->status);
+			MEASURE_TRACE("mbset", data);
 			sharedMem->status = data;
 		}
 		break;
@@ -873,6 +881,7 @@ bool Multiboard::dmaStart()
 
 void Multiboard::reset()
 {
+	MEASURE_TRACE("mbreset", boardId);
 	if (isSlave())
 		sharedMem->status.fetch_and(~(0x10 << boardId));
 }
