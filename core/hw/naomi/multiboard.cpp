@@ -281,7 +281,8 @@ struct SharedMemory
 	IpcMutex mutex;
 	IpcConditionVariable cond;
 	std::atomic<bool> boardReady[4];
-	std::atomic<bool> boardSynced[4];
+	std::atomic<int> boardCount;
+	std::atomic<u32> meetings;		// how many times all boards have met
 	std::atomic<bool> exit;
 	u16 data[MEM_SIZE];
 	PipeData<std::pair<u16, bool>, 16> keyboardEvents;
@@ -404,17 +405,24 @@ Multiboard::Multiboard()
 	{
 		new (sharedMem) SharedMemory();
 		sharedMem->boardReady[1] = sharedMem->boardReady[2] = sharedMem->boardReady[3] = true;
-		sharedMem->boardSynced[1] = sharedMem->boardSynced[2] = sharedMem->boardSynced[3] = true;
 	}
 	schedId = sh4_sched_register(0, schedCallback, this);
 	sh4_sched_request(schedId, BaseSyncCycles);
 	keyboard = std::make_unique<MultiKeyboard>(sharedMem->keyboardEvents);
 }
 
-static int testRate()
+// GDXSV_TEST_MBSYNC="<cycles>[:<meetings>:<cycles after that many>]"
+static int testPeriod(u32 meetings, int period)
 {
-	static const int rate = [] { const char *more = std::getenv("GDXSV_TEST_MBSYNC"); return more ? std::max(std::atoi(more), 1) : 1; }();
-	return rate;
+	static int first, count, then;
+	static const bool on = [] {
+		const char *v = std::getenv("GDXSV_TEST_MBSYNC");
+		const int n = v == nullptr ? 0 : sscanf(v, "%d:%d:%d", &first, &count, &then);
+		if (n == 1)
+			count = std::numeric_limits<int>::max();
+		return n > 0;
+	}();
+	return !on ? period : meetings < (u32)count ? first : then;
 }
 
 int Multiboard::schedCallback(int tag, int cycles, int jitter, void *arg)
@@ -425,10 +433,8 @@ int Multiboard::schedCallback(int tag, int cycles, int jitter, void *arg)
 	// The game isn't known yet when the boards are created.
 	// F355: at startup the main board waits 1 ms for the others to answer. They see its request at the end of a period and
 	// answer in the next one.
-	if (testRate() == 100)	// as in dev without the fix
-		return BaseSyncCycles;
 	if (settings.content.gameId.compare(0, 4, "F355") == 0)
-		return SH4_MAIN_CLOCK / 2500 / testRate();
+		return testPeriod(multiboard->sharedMem->meetings, SH4_MAIN_CLOCK / 2500);
 	return BaseSyncCycles;
 }
 
@@ -442,6 +448,7 @@ void Multiboard::startSlave()
 	else
 		slaves = 1;
 	boardCount = slaves + 1;
+	sharedMem->boardCount = boardCount;
 	for (int i = 0; i < boardCount; i++)
 		sharedMem->boardReady[i] = false;
 
@@ -524,58 +531,33 @@ void Multiboard::syncWait()
 
 	{
 		std::unique_lock<IpcMutex> lock(sharedMem->mutex);
+		const u32 meeting = sharedMem->meetings;
 		sharedMem->boardReady[boardId] = true;
-		sharedMem->boardSynced[boardId] = false;
-		sharedMem->cond.notify_all();
-	}
-	do {
-		if (isSlave() && sharedMem->exit) {
-			NOTICE_LOG(NAOMI, "Slave exiting");
-			throw FlycastException("Slave exit");
-		}
+		bool allReady = true;
+		for (const auto& ready : sharedMem->boardReady)
+			allReady = allReady && ready;
+		if (allReady)
 		{
-			std::unique_lock<IpcMutex> lock(sharedMem->mutex);
-			bool allReady = true;
-			for (const auto& ready : sharedMem->boardReady)
-				if (!ready) {
-					allReady = false;
-					break;
-				}
-			if (allReady) {
-				sharedMem->boardSynced[boardId] = true;
-				sharedMem->cond.notify_all();
-				break;
+			// The last one to arrive lets them all go, once
+			for (int i = 0; i < sharedMem->boardCount; i++)
+				sharedMem->boardReady[i] = false;
+			sharedMem->meetings++;
+			sharedMem->cond.notify_all();
+		}
+		while (sharedMem->meetings == meeting)
+		{
+			if (isSlave() && sharedMem->exit) {
+				NOTICE_LOG(NAOMI, "Slave exiting");
+				throw FlycastException("Slave exit");
 			}
-			if (sharedMem->cond.wait_for(lock, std::chrono::seconds(5)) ==  std::cv_status::timeout) {
+			if (sharedMem->cond.wait_for(lock, std::chrono::seconds(5)) == std::cv_status::timeout) {
 				ERROR_LOG(NAOMI, "Time out waiting for multiboard vsync. Slave %d", isSlave());
 				return;
 			}
 		}
-	} while (true);
+	}
 	if (isMaster())
 	{
-		do {
-			{
-				std::unique_lock<IpcMutex> lock(sharedMem->mutex);
-
-				bool allSynced = true;
-				for (const auto& synced : sharedMem->boardSynced)
-					if (!synced) {
-						allSynced = false;
-						break;
-					}
-				if (allSynced)
-				{
-					for (int i = 0; i < boardCount; i++)
-						sharedMem->boardReady[i] = false;
-					break;
-				}
-				if (sharedMem->cond.wait_for(lock, std::chrono::seconds(5)) ==  std::cv_status::timeout) {
-					ERROR_LOG(NAOMI, "Time out waiting for multiboard vsync");
-					break;
-				}
-			}
-		} while (true);
 		// Receive keyboard events and pipe them back to SDL. Must be done on the main/ui thread
 		if (keyboard != nullptr)
 		{
