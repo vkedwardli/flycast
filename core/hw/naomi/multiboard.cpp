@@ -285,6 +285,7 @@ struct SharedMemory
 	IpcMutex mutex;
 	IpcConditionVariable cond;
 	std::atomic<bool> boardReady[4];
+	std::atomic<bool> boardSynced[4];	// test only: dev's meeting
 	std::atomic<int> boardCount;
 	std::atomic<u32> meetings;		// how many times all boards have met
 	std::atomic<int> syncCycles;	// until the next time
@@ -349,6 +350,35 @@ struct MultiKeyboard : public Pipe<KeyboardEvent, 16>
 
 Multiboard *Multiboard::Instance;
 
+// Test only: GDXSV_TEST_MBSLOW="<board>:<percent>" makes one board that much slower, evenly, whatever the core
+static u64 slowSince;
+static int slowPercent()
+{
+	static const int percent = [] {
+		int board = -1, n = 0;
+		const char *v = std::getenv("GDXSV_TEST_MBSLOW");
+		if (v == nullptr || sscanf(v, "%d:%d", &board, &n) != 2)
+			return -1;
+		return board == config::loadInt("naomi", "BoardId", 0) ? n : 0;
+	}();
+	return percent;
+}
+static int slowCallback(int tag, int cycles, int jitter, void *arg)
+{
+	using namespace std::chrono;
+	auto nowNs = [] { return (u64)duration_cast<nanoseconds>(steady_clock::now().time_since_epoch()).count(); };
+	const u64 now = nowNs();
+	// A longer gap is no emulation: a pause or a wait for the screen
+	if (slowSince != 0 && now - slowSince < 1'000'000)
+	{
+		const u64 end = now + (now - slowSince) * slowPercent() / 100;
+		while (nowNs() < end)
+			;
+	}
+	slowSince = nowNs();
+	return SH4_MAIN_CLOCK / 20000;
+}
+
 Multiboard::Multiboard()
 {
 	Instance = this;
@@ -411,6 +441,7 @@ Multiboard::Multiboard()
 	{
 		new (sharedMem) SharedMemory();
 		sharedMem->boardReady[1] = sharedMem->boardReady[2] = sharedMem->boardReady[3] = true;
+		sharedMem->boardSynced[1] = sharedMem->boardSynced[2] = sharedMem->boardSynced[3] = true;
 		sharedMem->syncCycles = BaseSyncCycles;
 		sharedMem->startMeetings = StartMeetings;
 	}
@@ -427,6 +458,8 @@ Multiboard::Multiboard()
 #endif
 	schedId = sh4_sched_register(0, schedCallback, this);
 	sh4_sched_request(schedId, BaseSyncCycles);
+	if (slowPercent() >= 0)
+		sh4_sched_request(sh4_sched_register(0, slowCallback), SH4_MAIN_CLOCK / 20000);
 	keyboard = std::make_unique<MultiKeyboard>(sharedMem->keyboardEvents);
 }
 
@@ -435,6 +468,7 @@ int Multiboard::schedCallback(int tag, int cycles, int jitter, void *arg)
 	Multiboard *multiboard = (Multiboard *)arg;
 	MEASURE_TRACE("mbpc", p_sh4rcb->cntx.pc & 0x1fffffff);
 	multiboard->syncWait();
+	slowSince = 0;	// the wait at the meeting doesn't count
 	return multiboard->sharedMem->syncCycles;
 }
 
@@ -536,6 +570,68 @@ int Multiboard::nextSyncCycles()
 	return start;
 }
 
+// Test only: the meeting as dev has it
+void Multiboard::devSyncWait()
+{
+	{
+		std::unique_lock<IpcMutex> lock(sharedMem->mutex);
+		sharedMem->boardReady[boardId] = true;
+		sharedMem->boardSynced[boardId] = false;
+		sharedMem->cond.notify_all();
+	}
+	do {
+		if (isSlave() && sharedMem->exit) {
+			NOTICE_LOG(NAOMI, "Slave exiting");
+			throw FlycastException("Slave exit");
+		}
+		{
+			std::unique_lock<IpcMutex> lock(sharedMem->mutex);
+			bool allReady = true;
+			for (const auto& ready : sharedMem->boardReady)
+				if (!ready) {
+					allReady = false;
+					break;
+				}
+			if (allReady) {
+				sharedMem->boardSynced[boardId] = true;
+				sharedMem->cond.notify_all();
+				break;
+			}
+			if (sharedMem->cond.wait_for(lock, std::chrono::seconds(5)) ==  std::cv_status::timeout) {
+				ERROR_LOG(NAOMI, "Time out waiting for multiboard vsync. Slave %d", isSlave());
+				return;
+			}
+		}
+	} while (true);
+	if (isMaster())
+	{
+		do {
+			{
+				std::unique_lock<IpcMutex> lock(sharedMem->mutex);
+
+				bool allSynced = true;
+				for (const auto& synced : sharedMem->boardSynced)
+					if (!synced) {
+						allSynced = false;
+						break;
+					}
+				if (allSynced)
+				{
+					for (int i = 0; i < boardCount; i++)
+						sharedMem->boardReady[i] = false;
+					break;
+				}
+				if (sharedMem->cond.wait_for(lock, std::chrono::seconds(5)) ==  std::cv_status::timeout) {
+					ERROR_LOG(NAOMI, "Time out waiting for multiboard vsync");
+					break;
+				}
+			}
+		} while (true);
+	}
+	if (isSlave())
+		checkBankSwitch();
+}
+
 void Multiboard::syncWait()
 {
 	if (isMaster() && !slaveStarted) {
@@ -543,6 +639,11 @@ void Multiboard::syncWait()
 		return;
 	}
 
+	static const bool devMeeting = std::getenv("GDXSV_TEST_MBDEV") != nullptr;
+	if (devMeeting) {
+		devSyncWait();
+		return;
+	}
 	{
 		std::unique_lock<IpcMutex> lock(sharedMem->mutex);
 		const u32 meeting = sharedMem->meetings;
