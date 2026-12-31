@@ -406,17 +406,15 @@ Multiboard::Multiboard()
 		sharedMem->boardReady[1] = sharedMem->boardReady[2] = sharedMem->boardReady[3] = true;
 		sharedMem->boardSynced[1] = sharedMem->boardSynced[2] = sharedMem->boardSynced[3] = true;
 	}
-	if (settings.content.gameId.substr(0, 4) == "F355")
-		// At startup the main board waits 1 ms for the others to answer. They see its request in the next period and answer
-		// in the one after that.
-		syncCycles = SH4_MAIN_CLOCK / 2500;
-	else
-		syncCycles = BaseSyncCycles;
-	if (const char *more = std::getenv("GDXSV_TEST_MBSYNC"))
-		syncCycles /= std::max(std::atoi(more), 1);
 	schedId = sh4_sched_register(0, schedCallback, this);
-	sh4_sched_request(schedId, syncCycles);
+	sh4_sched_request(schedId, BaseSyncCycles);
 	keyboard = std::make_unique<MultiKeyboard>(sharedMem->keyboardEvents);
+}
+
+static int testRate()
+{
+	static const int rate = [] { const char *more = std::getenv("GDXSV_TEST_MBSYNC"); return more ? std::max(std::atoi(more), 1) : 1; }();
+	return rate;
 }
 
 int Multiboard::schedCallback(int tag, int cycles, int jitter, void *arg)
@@ -424,7 +422,12 @@ int Multiboard::schedCallback(int tag, int cycles, int jitter, void *arg)
 	Multiboard *multiboard = (Multiboard *)arg;
 	MEASURE_TRACE("mbpc", p_sh4rcb->cntx.pc & 0x1fffffff);
 	multiboard->syncWait();
-	return multiboard->syncCycles;
+	// The game isn't known yet when the boards are created.
+	// F355: at startup the main board waits 1 ms for the others to answer. They see its request at the end of a period and
+	// answer in the next one.
+	if (settings.content.gameId.compare(0, 4, "F355") == 0)
+		return SH4_MAIN_CLOCK / 2500 / testRate();
+	return BaseSyncCycles;
 }
 
 void Multiboard::startSlave()

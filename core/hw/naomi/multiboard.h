@@ -64,7 +64,6 @@ private:
 	int boardCount = 0;
 	bool slaveStarted = false;
 	int schedId;
-	int syncCycles;
 	u16 g2status = 0;
 	u16 dmaOffset = 0;
 	std::unique_ptr<struct MultiKeyboard> keyboard;
