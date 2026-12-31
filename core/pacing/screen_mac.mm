@@ -55,6 +55,9 @@ void watchScreen(SDL_Window *window, bool moved)
 				// next one. At 50 fps on a 48 Hz screen, 0.8 ms to spare was too little.
 				variable.longest = (int64_t)(screen.maximumRefreshInterval * 1e9) - 1'800'000;
 			}
+			else {
+				variable.holds = screen.maximumFramesPerSecond == 100 || screen.maximumFramesPerSecond == 120;
+			}
 		}
 	}
 	setVariableScreen(variable);

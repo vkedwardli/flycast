@@ -107,7 +107,8 @@ void gpuDone(int64_t ns, bool done, bool inLine);
 // Render thread. In full screen, an Adaptive-Sync screen follows the game: each frame goes a set time after its vblank. One
 // that stays longer than the screen can hold a picture goes again in between, at even times.
 // A ProMotion screen, and any variable screen with the game in a window, only shows frames evenly if it gets one at every
-// refresh. So the last frame goes again at each refresh without a new one. All go at the same time after a refresh.
+// refresh. On a fixed 100 or 120 Hz screen, macOS now and then shows a frame a refresh late without that. So the last frame
+// goes again at each refresh without a new one. All go at the same time after a refresh.
 // A new frame is ready: when it should go. 0: at once
 int64_t holdNewFrame(int64_t readyNs, bool fullscreen);
 // How many frames may be on their way to the screen before a repeat
@@ -121,7 +122,7 @@ struct VariableScreen
 {
 	const char *name = nullptr;	// ProMotion or Adaptive-Sync. Null: it can't
 	bool follows = false;		// it follows the game in full screen
-	bool holds = false;			// it stays steady with a frame at every refresh. The times for that are measured at 120 Hz.
+	bool holds = false;			// it gets a frame at every refresh, a fixed screen too. The times for that are measured at 100 and 120 Hz.
 	int64_t longest = 0;		// a frame that stays longer than this must go again
 };
 VariableScreen variableScreen();
