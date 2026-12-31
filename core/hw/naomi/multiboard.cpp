@@ -746,9 +746,16 @@ bool Multiboard::writeG1(u32 addr, u32 data, u32 size)
 				asic_CancelInterrupt(holly_GDROM_CMD);
 				break;
 			case 4: // board ready
-				// If the banks were just switched, this is still the answer to the switch before
-				if (!checkBankSwitch())
-					sharedMem->status.fetch_or(0x10 << boardId);
+				// A bank switch interrupts a board that waits for it. When that interrupt is only due now, this answer is
+				// from before the switch.
+				if (checkBankSwitch())
+				{
+					const bool enabled = ((SB_IML2EXT | SB_IML4EXT | SB_IML6EXT) & 1) != 0, due = p_sh4rcb->cntx.interrupt_pend != 0;
+					MEASURE_TRACE("mbstale", enabled * 2 + due);
+					if (enabled && due)
+						break;
+				}
+				sharedMem->status.fetch_or(0x10 << boardId);
 				break;
 			default:
 				break;
