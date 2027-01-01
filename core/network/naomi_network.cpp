@@ -250,6 +250,12 @@ bool NaomiNetwork::receive(const sockaddr_in *addr, const Packet *packet, u32 si
 				send(&slave->addr, &reply, reply.size());
 			}
 		}
+		else if (std::getenv("GDXSV_TEST_OLDLINK") == nullptr && std::any_of(slaves.begin(), slaves.end(), [addr](const Slave& s) {
+				return s.addr.sin_port == addr->sin_port && s.addr.sin_addr.s_addr == addr->sin_addr.s_addr; }))
+		{
+			// It asked again before our reply got there. A NAK would end its link
+			NOTICE_LOG(NETWORK, "Late request from a connected slave");
+		}
 		else
 		{
 			INFO_LOG(NETWORK, "Server has already started. Sending NAK");

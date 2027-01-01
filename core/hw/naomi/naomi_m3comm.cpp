@@ -101,9 +101,13 @@ void NaomiM3Comm::connectNetwork()
 			delayed = true;
 			std::this_thread::sleep_for(std::chrono::milliseconds(atoi(ms)));
 		}
-		partnerSeen = std::getenv("GDXSV_TEST_LINKWAIT") == nullptr;
+		partnerSeen = std::getenv("GDXSV_TEST_OLDLINK") != nullptr;
 		if (!partnerSeen)
-			sendNetwork();
+			try {
+				sendNetwork();
+			} catch (const FlycastException& e) {
+				WARN_LOG(NETWORK, "%s", e.what());
+			}
 	}
 }
 
