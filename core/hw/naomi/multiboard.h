@@ -44,6 +44,8 @@ public:
 	bool dmaStart();
 	void reset();
 	void syncWait();
+	bool checkBankSwitch();
+	void boardAnswers();
 	static void keyboardEvent(u16 code, bool pressed);
 
 private:
@@ -51,8 +53,7 @@ private:
 	bool isSlave() const { return boardId != 0; }
 	void startSlave();
 	int nextSyncCycles();
-	void checkBankSwitch();
-	void boardAnswers();
+	void devSyncWait();
 	static int schedCallback(int tag, int cycles, int jitter, void *arg);
 
 	int boardId = 0;
@@ -68,7 +69,8 @@ private:
 	bool slaveStarted = false;
 	int schedId;
 	u16 g2status = 0;
-	u64 switchTime = 0;	// when this board saw the last bank switch
+	u64 switchSeen = 0;	// when this slave noticed the last bank switch
+	int answersSeen = 0;
 	u16 dmaOffset = 0;
 	std::unique_ptr<struct MultiKeyboard> keyboard;
 	static Multiboard *Instance;

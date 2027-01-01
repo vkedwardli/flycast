@@ -17,6 +17,7 @@
     along with Flycast.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "multiboard.h"
+#include "ui/measure.h"
 
 #ifdef NAOMI_MULTIBOARD
 #include "cfg/cfg.h"
@@ -42,13 +43,10 @@
 using namespace i18n;
 
 constexpr int BaseSyncCycles = 836208;	// 4 times per frame
-// F355 starts with a memory test: the main board switches banks 5 times in 3 ms, at least 1 ms between the ones that need an answer.
-// A board that answers some but not all of them stops the start. It sees a switch at one meeting and its answer counts within the
-// next period, so all boards must meet at least every 0.5 ms.
-constexpr int StartSyncCycles = SH4_MAIN_CLOCK / 5000;	// 0.2 ms
-constexpr int StartMeetings = 20 * 5000;	// 20 s. The last test comes 12 s after the boards were reset.
-// A late "ready" comes up to 7 us after the board could see the switch, a real answer after 13 us or more
-constexpr u64 LateReadyCycles = SH4_MAIN_CLOCK / 100000;	// 10 us
+// When F355's boards start, the main one tests the memory they share. It gives the others 1 ms to get out of the way, so they
+// must see its request and act on it within that time.
+constexpr int StartSyncCycles = SH4_MAIN_CLOCK / 2500;
+constexpr int StartMeetings = 30 * 2500;	// 30 s. The last test comes 12 s after the boards were reset.
 constexpr u32 G1_BASE = 0x05F7080;
 constexpr u32 G2_BASE = 0x1010000;
 
@@ -287,11 +285,12 @@ struct SharedMemory
 	IpcMutex mutex;
 	IpcConditionVariable cond;
 	std::atomic<bool> boardReady[4];
+	std::atomic<bool> boardSynced[4];	// test only: dev's meeting
 	std::atomic<int> boardCount;
 	std::atomic<u32> meetings;		// how many times all boards have met
 	std::atomic<int> syncCycles;	// until the next time
 	std::atomic<int> startMeetings;	// how many more at the rate for the start
-	std::atomic<bool> flagsCleared;	// the master has written its status again since it switched banks
+	std::atomic<bool> cleared;		// the master has written its status again since it switched banks
 	std::atomic<bool> exit;
 	u16 data[MEM_SIZE];
 	PipeData<std::pair<u16, bool>, 16> keyboardEvents;
@@ -351,6 +350,35 @@ struct MultiKeyboard : public Pipe<KeyboardEvent, 16>
 };
 
 Multiboard *Multiboard::Instance;
+
+// Test only: GDXSV_TEST_MBSLOW="<board>:<percent>" makes one board that much slower, evenly, whatever the core
+static u64 slowSince;
+static int slowPercent()
+{
+	static const int percent = [] {
+		int board = -1, n = 0;
+		const char *v = std::getenv("GDXSV_TEST_MBSLOW");
+		if (v == nullptr || sscanf(v, "%d:%d", &board, &n) != 2)
+			return -1;
+		return board == config::loadInt("naomi", "BoardId", 0) ? n : 0;
+	}();
+	return percent;
+}
+static int slowCallback(int tag, int cycles, int jitter, void *arg)
+{
+	using namespace std::chrono;
+	auto nowNs = [] { return (u64)duration_cast<nanoseconds>(steady_clock::now().time_since_epoch()).count(); };
+	const u64 now = nowNs();
+	// A longer gap is no emulation: a pause or a wait for the screen
+	if (slowSince != 0 && now - slowSince < 1'000'000)
+	{
+		const u64 end = now + (now - slowSince) * slowPercent() / 100;
+		while (nowNs() < end)
+			;
+	}
+	slowSince = nowNs();
+	return SH4_MAIN_CLOCK / 20000;
+}
 
 Multiboard::Multiboard()
 {
@@ -414,18 +442,38 @@ Multiboard::Multiboard()
 	{
 		new (sharedMem) SharedMemory();
 		sharedMem->boardReady[1] = sharedMem->boardReady[2] = sharedMem->boardReady[3] = true;
+		sharedMem->boardSynced[1] = sharedMem->boardSynced[2] = sharedMem->boardSynced[3] = true;
 		sharedMem->syncCycles = BaseSyncCycles;
+		// Test only: GDXSV_TEST_MBDEV=<cycles>, 500000 is what 2.6 had
+		if (const char *v = std::getenv("GDXSV_TEST_MBDEV"); v != nullptr && atoi(v) > 1)
+			sharedMem->syncCycles = atoi(v);
 		sharedMem->startMeetings = StartMeetings;
 	}
+#ifdef _WIN32
+	// Test only: ask Windows not to slow this board down when its window is in the background
+	if (std::getenv("GDXSV_TEST_MBFAST") != nullptr)
+	{
+		// The headers for older Windows versions don't have this call
+		struct { ULONG version = 1, controlMask = 1 /* execution speed */, stateMask = 0; } state;
+		using Set = BOOL (WINAPI *)(HANDLE, int, LPVOID, DWORD);
+		const auto set = (Set)(void *)GetProcAddress(GetModuleHandleA("kernel32.dll"), "SetProcessInformation");
+		const BOOL ok = set != nullptr && set(GetCurrentProcess(), 4 /* ProcessPowerThrottling */, &state, sizeof(state));
+		NOTICE_LOG(NAOMI, "Board %d: no background slowdown: %d", boardId, (int)ok);
+	}
+#endif
 	schedId = sh4_sched_register(0, schedCallback, this);
 	sh4_sched_request(schedId, BaseSyncCycles);
+	if (slowPercent() >= 0)
+		sh4_sched_request(sh4_sched_register(0, slowCallback), SH4_MAIN_CLOCK / 20000);
 	keyboard = std::make_unique<MultiKeyboard>(sharedMem->keyboardEvents);
 }
 
 int Multiboard::schedCallback(int tag, int cycles, int jitter, void *arg)
 {
 	Multiboard *multiboard = (Multiboard *)arg;
+	MEASURE_TRACE("mbpc", p_sh4rcb->cntx.pc & 0x1fffffff);
 	multiboard->syncWait();
+	slowSince = 0;	// the wait at the meeting doesn't count
 	return multiboard->sharedMem->syncCycles;
 }
 
@@ -513,17 +561,80 @@ void Multiboard::startSlave()
 
 void sdlReceiveSlaveKeyboardEvent(u16 scancode, bool pressed);
 
-static bool isF355() {
-	return settings.content.gameId.compare(0, 4, "F355") == 0;
-}
-
 // Called once per meeting, so all boards use the same value
 int Multiboard::nextSyncCycles()
 {
-	if (sharedMem->startMeetings <= 0 || !isF355())
+	if (settings.content.gameId.compare(0, 4, "F355") != 0)
 		return BaseSyncCycles;
+	static int start = StartSyncCycles, game = BaseSyncCycles / 2;
+	static const bool test = [] { const char *v = std::getenv("GDXSV_TEST_MBSYNC"); return v != nullptr && sscanf(v, "%d:%d", &start, &game) == 2; }();
+	(void)test;
+	if (sharedMem->startMeetings <= 0)
+		return game;
 	sharedMem->startMeetings--;
-	return StartSyncCycles;
+	return start;
+}
+
+// Test only: the meeting as dev has it
+void Multiboard::devSyncWait()
+{
+	{
+		std::unique_lock<IpcMutex> lock(sharedMem->mutex);
+		sharedMem->boardReady[boardId] = true;
+		sharedMem->boardSynced[boardId] = false;
+		sharedMem->cond.notify_all();
+	}
+	do {
+		if (isSlave() && sharedMem->exit) {
+			NOTICE_LOG(NAOMI, "Slave exiting");
+			throw FlycastException("Slave exit");
+		}
+		{
+			std::unique_lock<IpcMutex> lock(sharedMem->mutex);
+			bool allReady = true;
+			for (const auto& ready : sharedMem->boardReady)
+				if (!ready) {
+					allReady = false;
+					break;
+				}
+			if (allReady) {
+				sharedMem->boardSynced[boardId] = true;
+				sharedMem->cond.notify_all();
+				break;
+			}
+			if (sharedMem->cond.wait_for(lock, std::chrono::seconds(5)) ==  std::cv_status::timeout) {
+				ERROR_LOG(NAOMI, "Time out waiting for multiboard vsync. Slave %d", isSlave());
+				return;
+			}
+		}
+	} while (true);
+	if (isMaster())
+	{
+		do {
+			{
+				std::unique_lock<IpcMutex> lock(sharedMem->mutex);
+
+				bool allSynced = true;
+				for (const auto& synced : sharedMem->boardSynced)
+					if (!synced) {
+						allSynced = false;
+						break;
+					}
+				if (allSynced)
+				{
+					for (int i = 0; i < boardCount; i++)
+						sharedMem->boardReady[i] = false;
+					break;
+				}
+				if (sharedMem->cond.wait_for(lock, std::chrono::seconds(5)) ==  std::cv_status::timeout) {
+					ERROR_LOG(NAOMI, "Time out waiting for multiboard vsync");
+					break;
+				}
+			}
+		} while (true);
+	}
+	if (isSlave())
+		checkBankSwitch();
 }
 
 void Multiboard::syncWait()
@@ -533,6 +644,11 @@ void Multiboard::syncWait()
 		return;
 	}
 
+	static const bool devMeeting = std::getenv("GDXSV_TEST_MBDEV") != nullptr;
+	if (devMeeting) {
+		devSyncWait();
+		return;
+	}
 	{
 		std::unique_lock<IpcMutex> lock(sharedMem->mutex);
 		const u32 meeting = sharedMem->meetings;
@@ -587,36 +703,51 @@ void Multiboard::syncWait()
 	}
 }
 
-// Slaves only
-void Multiboard::checkBankSwitch()
-{
-	const u16 newStatus = sharedMem->status;
-	if ((newStatus ^ g2status) & 1)
-	{
-		switchTime = sh4_sched_now64();
-		if ((1 << boardId) & newStatus)
-		{
-			DEBUG_LOG(NAOMI, "[%d] Slave gdrom interrupt", boardId);
-			asic_RaiseInterrupt(holly_GDROM_CMD);
-		}
-	}
-	g2status = newStatus;
-}
-
-// A waiting F355 board says "ready" again and again until it sees the bank switch. The master clears the flags right after the switch,
-// which also clears a last "ready" from before the board saw it. Here a board can be behind the master, and that "ready" would come
-// after the clear. The master would take it as the answer, so it is ignored.
+// A slave is ready. On the real boards, the master switches banks and clears the ready flags 5 us later, so a slave that wrote
+// "ready" once more before it saw the switch does no harm. Here the slave can be behind, and its late "ready" must be cleared too.
 void Multiboard::boardAnswers()
 {
+	if (std::getenv("GDXSV_TEST_MBDEV") != nullptr) {
+		// exactly what dev does
+		sharedMem->status.fetch_or(0x10 << boardId);
+		return;
+	}
+	// Test only: GDXSV_TEST_MBLATE=0: take all, as dev does. 1: not within 5 us of the switch. 2: not before the switch is acknowledged
+	static const int rule = [] { const char *v = std::getenv("GDXSV_TEST_MBLATE"); return v == nullptr ? 1 : atoi(v); }();
 	u16 status = sharedMem->status;
 	do {
-		if (isF355())
+		checkBankSwitch();
+		const u64 since = sh4_sched_now64() - switchSeen;
+		const bool cleared = sharedMem->cleared, waiting = SB_ISTEXT & 1;
+		const bool late = cleared && (rule == 1 ? since < SH4_MAIN_CLOCK / 200000 : rule == 2 && waiting);
+		if (answersSeen < 4)
 		{
-			checkBankSwitch();
-			if (sharedMem->flagsCleared && sh4_sched_now64() - switchTime < LateReadyCycles)
-				return;
+			answersSeen++;
+			MEASURE_TRACE("mbans", (int)std::min<u64>(since, 200'000'000) * 2 + late);
+			MEASURE_TRACE("mbansf", waiting + cleared * 2 + ((status >> (4 + boardId)) & 1) * 4 + answersSeen * 8);
 		}
+		if (late)
+			return;
 	} while (!sharedMem->status.compare_exchange_weak(status, status | (0x10 << boardId)));
+}
+
+// Slaves only. Returns true if the master has switched banks since the last call.
+bool Multiboard::checkBankSwitch()
+{
+	const u16 newStatus = sharedMem->status;
+	const bool switched = (newStatus ^ g2status) & 1;
+	if (switched && ((1 << boardId) & newStatus))
+	{
+		DEBUG_LOG(NAOMI, "[%d] Slave gdrom interrupt", boardId);
+		asic_RaiseInterrupt(holly_GDROM_CMD);
+	}
+	g2status = newStatus;
+	if (switched)
+	{
+		switchSeen = sh4_sched_now64();
+		answersSeen = 0;
+	}
+	return switched;
 }
 
 Multiboard::~Multiboard()
@@ -743,6 +874,8 @@ bool Multiboard::writeG1(u32 addr, u32 data, u32 size)
 		if (isSlave())
 		{
 			DEBUG_LOG(NAOMI, "[%d] MBOARD_STATUS = %x", boardId, data);
+			if (data != 4 || (sharedMem->status & (0x10 << boardId)) == 0)
+				MEASURE_TRACE("mbslv", data);
 			switch (data)
 			{
 			case 3: // clear GDROM interrupt
@@ -790,7 +923,13 @@ u32 Multiboard::readG2Ext(u32 addr, u32 size)
 			if (isSlave())
 				return 0;
 			u16 v = 0xff00 | sharedMem->status;
-			//DEBUG_LOG(NAOMI, "[%d] g2ext_readMem status_reg %x", boardId, v);
+			static u16 lastStatus;
+			if (v != lastStatus)
+			{
+				MEASURE_TRACE("mbread", v);
+				MEASURE_TRACE("mbcyc", sh4_sched_now64() & 0x7fffffff);
+			}
+			lastStatus = v;
 			return v;
 		}
 
@@ -825,7 +964,11 @@ void Multiboard::writeG2Ext(u32 addr, u32 data, u32 size)
 		DEBUG_LOG(NAOMI, "[%d] G2_STATUS write %x", boardId, data);
 		if (isMaster()) {
 			verify(size == 2);
-			sharedMem->flagsCleared = ((sharedMem->status ^ data) & 1) == 0;
+			MEASURE_TRACE("mbold", sharedMem->status);
+			MEASURE_TRACE("mbset", data);
+			MEASURE_TRACE("mbcyc", sh4_sched_now64() & 0x7fffffff);
+			// Before the status, so no slave can see the new one without it
+			sharedMem->cleared = ((sharedMem->status ^ data) & 1) == 0;
 			sharedMem->status = data;
 		}
 		break;
@@ -896,6 +1039,7 @@ bool Multiboard::dmaStart()
 
 void Multiboard::reset()
 {
+	MEASURE_TRACE("mbreset", boardId);
 	if (isSlave())
 	{
 		sharedMem->status.fetch_and(~(0x10 << boardId));
