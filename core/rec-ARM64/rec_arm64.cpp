@@ -41,6 +41,7 @@ using namespace vixl::aarch64;
 #include "hw/sh4/sh4_mem.h"
 #include "hw/sh4/sh4_rom.h"
 #include "arm64_regalloc.h"
+#include "cfg/option.h"
 #include "hw/mem/addrspace.h"
 #include "oslib/virtmem.h"
 #include "emulator.h"
@@ -877,7 +878,14 @@ public:
 				break;
 
 			case shop_fmac:
-				Fmadd(regalloc.MapVRegister(op.rd), regalloc.MapVRegister(op.rs3), regalloc.MapVRegister(op.rs2), regalloc.MapVRegister(op.rs1));
+				// Linked machines must round the same way, also those without a fused multiply-add
+				if (config::GGPOEnable || config::NetworkEnable)
+				{
+					Fmul(s0, regalloc.MapVRegister(op.rs2), regalloc.MapVRegister(op.rs3));
+					Fadd(regalloc.MapVRegister(op.rd), regalloc.MapVRegister(op.rs1), s0);
+				}
+				else
+					Fmadd(regalloc.MapVRegister(op.rd), regalloc.MapVRegister(op.rs3), regalloc.MapVRegister(op.rs2), regalloc.MapVRegister(op.rs1));
 				break;
 
 			case shop_fsrra:

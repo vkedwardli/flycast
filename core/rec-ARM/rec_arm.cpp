@@ -1963,7 +1963,11 @@ void Arm32Assembler::compileOp(RuntimeBlockInfo* block, shil_opcode* op, bool op
 				}
 				if (!rd.Is(rs1))
 					Vmov(rd, rs1);
-				Vfma(rd, rs2, rs3);
+				// Linked machines must round the same way, also those without a fused multiply-add
+				if (config::GGPOEnable || config::NetworkEnable)
+					Vmla(rd, rs2, rs3);
+				else
+					Vfma(rd, rs2, rs3);
 			}
 			break;
 
