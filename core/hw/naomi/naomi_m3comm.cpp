@@ -119,7 +119,6 @@ bool NaomiM3Comm::receiveNetwork()
 	if (!naomiNetwork.receive(buf.get(), packet_size, &packetNumber))
 		return false;
 
-	received_number = packetNumber;
 	*(u16*)&comm_ram[6] = swap16(packetNumber);
 	MEASURE_TRACE("netnum", packetNumber);
 	memcpy(&comm_ram[0x100 + slot_size], buf.get(), packet_size);
@@ -306,24 +305,27 @@ void NaomiM3Comm::waitForRing()
 	the_clock::time_point nextSend = start;
 	const int others = slot_count - 1;
 	int there = 0;
+	naomiNetwork.restartLink();
 	while (there < others && the_clock::now() - start < std::chrono::seconds(5))
 	{
 		if (the_clock::now() >= nextSend)
 		{
 			// again and again: a packet may get lost
-			packet_number = there;
-			sendNetwork();
+			naomiNetwork.sendHello(there);
 			nextSend = the_clock::now() + std::chrono::milliseconds(50);
 		}
-		if (!receiveNetwork())
-			std::this_thread::sleep_for(std::chrono::milliseconds(1));
-		else if (received_number + 1 > there)
+		const int before = naomiNetwork.receiveHello() + 1;
+		if (before > there)
 		{
-			there = received_number + 1;
+			there = before;
 			nextSend = the_clock::now();
 		}
+		else
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
 	}
-	packet_number = others;
+	// The next cabinet may still need this one
+	naomiNetwork.sendHello(there);
+	packet_number = 0;
 }
 
 void NaomiM3Comm::vblank()
@@ -339,13 +341,28 @@ void NaomiM3Comm::vblank()
 			waitForRing();
 			MEASURE_TRACE("ringwait", std::chrono::duration_cast<std::chrono::milliseconds>(the_clock::now() - start).count());
 			ringUp = true;
+			partnerGone = false;
 			sendNetwork();
 			return;
 		}
-		bool received = false;
-		do {
-			received = receiveNetwork();
-		} while (!received && the_clock::now() - start < std::chrono::milliseconds(100));
+		// Without every packet, in order, the games lose each other and freeze. So when a cabinet lags or a packet gets lost,
+		// the others wait. Once nothing came for 5 seconds, don't wait that long again until something does.
+		const auto timeout = std::chrono::milliseconds(partnerGone ? 100 : 5000);
+		the_clock::time_point nextResend = start + std::chrono::milliseconds(30);
+		bool received;
+		while (!(received = receiveNetwork()) && the_clock::now() - start < timeout)
+		{
+			if (the_clock::now() >= nextResend)
+			{
+				naomiNetwork.resend();
+				nextResend += std::chrono::milliseconds(30);
+			}
+			if (the_clock::now() - start > std::chrono::milliseconds(30))
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+		partnerGone = !received;
+		if (!received)
+			naomiNetwork.skipMissing();
 		if (!received)
 			INFO_LOG(NETWORK, "No data received");
 		// Microseconds of waiting for the other cabinet. Negative: nothing came

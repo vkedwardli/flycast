@@ -287,13 +287,27 @@ bool NaomiNetwork::receive(const sockaddr_in *addr, const Packet *packet, u32 si
 		break;
 
 	case Data:
-		if (!receivedData.empty())
-			INFO_LOG(NETWORK, "Received packet overwritten");
-		receivedData.resize(size - packet->size(0));
-		memcpy(receivedData.data(), packet->data.payload, receivedData.size());
-		packetNumber = packet->data.packetNumber;
-		// TODO? sendAck(peer, port);
+	{
+		const u16 number = packet->data.packetNumber;
+		if (number < slotCount)
+			// Its new link is up, so all cabinets are there
+			cabinetsBefore = slotCount;
+		if (anyNumber)
+		{
+			nextNumber = number;
+			anyNumber = false;
+		}
+		// From before the new link, or sent again
+		if ((u16)(number - nextNumber) >= 32
+				|| std::any_of(received.begin(), received.end(), [number](const DataPacket& p) { return p.number == number; }))
+			break;
+		received.push_back({ number, std::vector<u8>(packet->data.payload, packet->data.payload + size - packet->size(0)) });
 		return true;
+	}
+
+	case Hello:
+		cabinetsBefore = std::max<int>(cabinetsBefore, packet->data.packetNumber);
+		break;
 
 	case Ack:
 		break;

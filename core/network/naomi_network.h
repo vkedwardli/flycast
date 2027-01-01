@@ -28,6 +28,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <deque>
 #include <future>
 #include <vector>
 
@@ -65,37 +66,74 @@ public:
 		}
 	}
 
+	// A new link: forget the packets of the last one
+	void restartLink()
+	{
+		received.clear();
+		sent.clear();
+		nextNumber = 0;
+		cabinetsBefore = -1;
+		anyNumber = false;
+	}
+
+	// How many cabinets before the previous one are there, by its last Hello. -1: none came
+	int receiveHello()
+	{
+		poll();
+		return cabinetsBefore;
+	}
+
+	void sendHello(u16 cabinets)
+	{
+		Packet packet(Hello);
+		packet.data.packetNumber = cabinets;
+		send(&nextPeer, &packet, packet.size());
+	}
+
+	// Gives the packets strictly in order
 	bool receive(u8 *data, u32 size, u16 *packetNumber)
 	{
 		poll();
-		if (receivedData.empty())
+		auto it = std::find_if(received.begin(), received.end(), [this](const DataPacket& p) { return p.number == nextNumber; });
+		if (it == received.end())
 			return false;
 
-		size = std::min(size, (u32)receivedData.size());
-		memcpy(data, receivedData.data(), size);
-		receivedData.erase(receivedData.begin(), receivedData.begin() + size);
-		*packetNumber = this->packetNumber;
+		memcpy(data, it->data.data(), std::min(size, (u32)it->data.size()));
+		*packetNumber = nextNumber++;
+		received.erase(it);
 
 		return true;
+	}
+
+	// The next packet isn't coming: go on with the oldest one that is here
+	void skipMissing()
+	{
+		if (received.empty())
+		{
+			anyNumber = true;
+			return;
+		}
+		auto it = std::min_element(received.begin(), received.end(), [this](const DataPacket& a, const DataPacket& b) {
+			return (u16)(a.number - nextNumber) < (u16)(b.number - nextNumber);
+		});
+		nextNumber = it->number;
+	}
+
+	// The next cabinet may have missed some. It drops those that it has
+	void resend()
+	{
+		for (const DataPacket& p : sent)
+			sendData(p);
 	}
 
 	void send(u8 *data, u32 size, u16 packetNumber)
 	{
 		verify(size < sizeof(Packet::data.payload));
-		Packet packet(Data);
-		memcpy(packet.data.payload, data, size);
-		packet.data.packetNumber = packetNumber;
-		// GDXSV_TEST_NETLOSS: this many of 10000 data packets get lost, from 30 s after the first one
-		static const int loss = std::getenv("GDXSV_TEST_NETLOSS") != nullptr ? atoi(std::getenv("GDXSV_TEST_NETLOSS")) : 0;
-		static int sent;
-		static u32 seed = 12345 + slotId * 777;
-		seed = seed * 1103515245 + 12345;
-		if (loss > 0 && ++sent > 1800 && (int)((seed >> 16) % 10000) < loss)
-		{
-			MEASURE_TRACE("netlost", packetNumber);
-			return;
-		}
-		send(&nextPeer, &packet, packet.size(size));
+		sent.push_back({ packetNumber, std::vector<u8>(data, data + size) });
+		// A cabinet can't get further ahead of the next one than this
+		while (sent.size() > (size_t)slotCount)
+			sent.pop_front();
+		sendData(sent.back());
 	}
 
 	int getSlotCount() const { return slotCount; }
@@ -116,7 +154,8 @@ private:
 		Start,
 		Data,
 		Ack,
-		NAck
+		NAck,
+		Hello
 	};
 
 	#pragma pack(push, 1)
@@ -152,6 +191,7 @@ private:
 				sz += sizeof(start);
 				break;
 			case Data:
+			case Hello:
 				sz += sizeof(data.packetNumber) + dataSize;
 				break;
 			default:
@@ -161,6 +201,30 @@ private:
 		}
 	};
 	#pragma pack(pop)
+
+	struct DataPacket
+	{
+		u16 number;
+		std::vector<u8> data;
+	};
+
+	void sendData(const DataPacket& p)
+	{
+		// GDXSV_TEST_NETLOSS: this many of 10000 data packets get lost, from 30 s after the first one
+		static const int loss = std::getenv("GDXSV_TEST_NETLOSS") != nullptr ? atoi(std::getenv("GDXSV_TEST_NETLOSS")) : 0;
+		static int count;
+		static u32 seed = 12345 + slotId * 777;
+		seed = seed * 1103515245 + 12345;
+		if (loss > 0 && ++count > 1800 && (int)((seed >> 16) % 10000) < loss)
+		{
+			MEASURE_TRACE("netlost", p.number);
+			return;
+		}
+		Packet packet(Data);
+		memcpy(packet.data.payload, p.data.data(), p.data.size());
+		packet.data.packetNumber = p.number;
+		send(&nextPeer, &packet, packet.size(p.data.size()));
+	}
 
 	bool init();
 
@@ -218,8 +282,11 @@ private:
 	MiniUPnP miniupnp;
 
 	sockaddr_in nextPeer;
-	std::vector<u8> receivedData;
-	u16 packetNumber = 0;
+	std::deque<DataPacket> received;
+	std::deque<DataPacket> sent;	// the last few
+	u16 nextNumber = 0;				// of the next packet to give
+	bool anyNumber = false;			// the next one to arrive counts as the next packet
+	int cabinetsBefore = -1;
 	bool _startNow = false;
 	int maxSlots = 0;
 	bool satelliteSupported = false;

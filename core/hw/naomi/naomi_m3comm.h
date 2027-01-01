@@ -52,5 +52,5 @@ private:
 	int slot_count = 0;
 	int slot_id = 0;
 	bool ringUp = false;		// all cabinets are there
-	u16 received_number = 0;	// of the last packet
+	bool partnerGone = false;	// nothing came for a long time
 };
