@@ -47,7 +47,7 @@ constexpr int BaseSyncCycles = 836208;	// 4 times per frame
 // next period, so all boards must meet at least every 0.5 ms.
 constexpr int StartSyncCycles = SH4_MAIN_CLOCK / 5000;	// 0.2 ms
 constexpr int StartMeetings = 20 * 5000;	// 20 s. The last test comes 12 s after the boards were reset.
-// F355: a late "ready" comes up to 7 us after the board could see the switch, a real answer after 13 us or more
+// A late "ready" comes up to 7 us after the board could see the switch, a real answer after 13 us or more
 constexpr u64 LateReadyCycles = SH4_MAIN_CLOCK / 100000;	// 10 us
 constexpr u32 G1_BASE = 0x05F7080;
 constexpr u32 G2_BASE = 0x1010000;
@@ -513,10 +513,14 @@ void Multiboard::startSlave()
 
 void sdlReceiveSlaveKeyboardEvent(u16 scancode, bool pressed);
 
+static bool isF355() {
+	return settings.content.gameId.compare(0, 4, "F355") == 0;
+}
+
 // Called once per meeting, so all boards use the same value
 int Multiboard::nextSyncCycles()
 {
-	if (sharedMem->startMeetings <= 0 || settings.content.gameId.compare(0, 4, "F355") != 0)
+	if (sharedMem->startMeetings <= 0 || !isF355())
 		return BaseSyncCycles;
 	sharedMem->startMeetings--;
 	return StartSyncCycles;
@@ -599,16 +603,19 @@ void Multiboard::checkBankSwitch()
 	g2status = newStatus;
 }
 
-// A waiting board says "ready" again and again until it sees the bank switch. The master clears the flags right after the switch,
+// A waiting F355 board says "ready" again and again until it sees the bank switch. The master clears the flags right after the switch,
 // which also clears a last "ready" from before the board saw it. Here a board can be behind the master, and that "ready" would come
 // after the clear. The master would take it as the answer, so it is ignored.
 void Multiboard::boardAnswers()
 {
 	u16 status = sharedMem->status;
 	do {
-		checkBankSwitch();
-		if (sharedMem->flagsCleared && sh4_sched_now64() - switchTime < LateReadyCycles)
-			return;
+		if (isF355())
+		{
+			checkBankSwitch();
+			if (sharedMem->flagsCleared && sh4_sched_now64() - switchTime < LateReadyCycles)
+				return;
+		}
 	} while (!sharedMem->status.compare_exchange_weak(status, status | (0x10 << boardId)));
 }
 
