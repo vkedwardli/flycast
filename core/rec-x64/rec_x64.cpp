@@ -449,7 +449,7 @@ public:
 					{
 						movss(rd, rs1);
 					}
-					if (cpu.has(Cpu::tFMA) && !config::GGPOEnable && (!config::NetworkEnable || std::getenv("GDXSV_TEST_OLDLINK") != nullptr))
+					if (cpu.has(Cpu::tFMA) && !config::GGPOEnable && (!config::NetworkEnable || std::getenv("GDXSV_TEST_OLDFMA") != nullptr))
 						vfmadd231ss(rd, rs2, rs3);
 					else
 					{

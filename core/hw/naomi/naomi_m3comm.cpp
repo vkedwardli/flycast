@@ -101,7 +101,10 @@ void NaomiM3Comm::connectNetwork()
 			delayed = true;
 			std::this_thread::sleep_for(std::chrono::milliseconds(atoi(ms)));
 		}
-		ringUp = std::getenv("GDXSV_TEST_OLDLINK") != nullptr;
+		static int links;	// GDXSV_TEST_OLDRING: only the first one waits for the ring
+		ringUp = std::getenv("GDXSV_TEST_OLDLINK") != nullptr || (std::getenv("GDXSV_TEST_OLDRING") != nullptr && links > 0);
+		links++;
+		MEASURE_TRACE("linkup", links);
 	}
 }
 
