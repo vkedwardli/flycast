@@ -36,6 +36,8 @@
 #include "pacing/pacing.h"
 
 #include <chrono>
+#include <cstdlib>
+#include <thread>
 #include <memory>
 
 constexpr u16 COMM_CTRL_CPU_RAM = 1 << 0;
@@ -93,6 +95,15 @@ void NaomiM3Comm::connectNetwork()
 	{
 		connectedState();
 		EventManager::listen(Event::VBlank, vblankCallback, this);
+		static bool delayed;
+		if (const char *ms = std::getenv("GDXSV_TEST_LINKDELAY"); ms != nullptr && !delayed)
+		{
+			delayed = true;
+			std::this_thread::sleep_for(std::chrono::milliseconds(atoi(ms)));
+		}
+		partnerSeen = std::getenv("GDXSV_TEST_LINKWAIT") == nullptr;
+		if (!partnerSeen)
+			sendNetwork();
 	}
 }
 
@@ -293,9 +304,13 @@ void NaomiM3Comm::vblank()
 	the_clock::time_point start = the_clock::now();
 	try {
 		bool received = false;
+		const auto timeout = std::chrono::milliseconds(partnerSeen ? 100 : 5000);
 		do {
 			received = receiveNetwork();
-		} while (!received && the_clock::now() - start < std::chrono::milliseconds(100));
+			if (!received && !partnerSeen)
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		} while (!received && the_clock::now() - start < timeout);
+		partnerSeen = true;
 		if (!received)
 			INFO_LOG(NETWORK, "No data received");
 		// Microseconds of waiting for the other cabinet. Negative: nothing came

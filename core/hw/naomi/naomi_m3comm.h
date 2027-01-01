@@ -50,4 +50,5 @@ private:
 
 	int slot_count = 0;
 	int slot_id = 0;
+	bool partnerSeen = false;	// since the link came up
 };

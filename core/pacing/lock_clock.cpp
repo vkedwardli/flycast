@@ -301,6 +301,10 @@ int64_t boardPresentTime(int64_t readyNs)
 		late = early = 0;
 		slot = ideal = nearestSlot(readyNs + refresh / 2 + 500'000);
 	}
+	// A wait longer than a frame of the game stops this board, and with it the whole cabinet
+	const int64_t longest = std::max<int64_t>(refresh, 14'000'000) + 1'000'000;
+	while (slot - readyNs > longest)
+		slot -= refresh;
 	MEASURE_TRACE("hold", (slot - readyNs) / 1000);
 	return slot;
 }
