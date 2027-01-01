@@ -287,17 +287,19 @@ int64_t boardPresentTime(int64_t readyNs)
 	const auto nearestSlot = [&](int64_t ns) {
 		return clock + 1'000'000 + std::llround((double)(ns - clock - 1'000'000) / refresh) * refresh;
 	};
-	static int64_t slot, slotVblank;
+	static int64_t ideal, lastVblank;	// ideal: between two refreshes when the game doesn't fit the screen evenly, as at 100 Hz
 	static int late, early;		// frames in a row
-	slot = nearestSlot(slot + vblank - slotVblank);
-	slotVblank = vblank;
+	ideal += vblank - lastVblank;
+	lastVblank = vblank;
+	int64_t slot = nearestSlot(ideal);
+	ideal += (slot - ideal) / 10;
 	const int64_t left = slot - readyNs;
 	late = left < 0 ? late + 1 : 0;
 	early = left > refresh + 1'000'000 ? early + 1 : 0;
 	if (late >= 3 || early >= 60 || std::llabs(left) > 3 * refresh)
 	{
 		late = early = 0;
-		slot = nearestSlot(readyNs + refresh / 2 + 500'000);
+		slot = ideal = nearestSlot(readyNs + refresh / 2 + 500'000);
 	}
 	MEASURE_TRACE("hold", (slot - readyNs) / 1000);
 	return slot;
