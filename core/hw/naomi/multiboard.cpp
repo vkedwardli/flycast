@@ -290,6 +290,7 @@ struct SharedMemory
 	std::atomic<u32> meetings;		// how many times all boards have met
 	std::atomic<int> syncCycles;	// until the next time
 	std::atomic<int> startMeetings;	// how many more at the rate for the start
+	std::atomic<bool> cleared;		// the master has written its status again since it switched banks
 	std::atomic<bool> exit;
 	u16 data[MEM_SIZE];
 	PipeData<std::pair<u16, bool>, 16> keyboardEvents;
@@ -702,6 +703,29 @@ void Multiboard::syncWait()
 	}
 }
 
+// A slave is ready. On the real boards, the master switches banks and clears the ready flags 5 us later, so a slave that wrote
+// "ready" once more before it saw the switch does no harm. Here the slave can be behind, and its late "ready" must be cleared too.
+void Multiboard::boardAnswers()
+{
+	// Test only: GDXSV_TEST_MBLATE=0: take all, as dev does. 1: not within 5 us of the switch. 2: not before the switch is acknowledged
+	static const int rule = [] { const char *v = std::getenv("GDXSV_TEST_MBLATE"); return v == nullptr ? 1 : atoi(v); }();
+	u16 status = sharedMem->status;
+	do {
+		checkBankSwitch();
+		const u64 since = sh4_sched_now64() - switchSeen;
+		const bool cleared = sharedMem->cleared, waiting = SB_ISTEXT & 1;
+		const bool late = cleared && (rule == 1 ? since < SH4_MAIN_CLOCK / 200000 : rule == 2 && waiting);
+		if (answersSeen < 4)
+		{
+			answersSeen++;
+			MEASURE_TRACE("mbans", (int)std::min<u64>(since, 200'000'000) * 2 + late);
+			MEASURE_TRACE("mbansf", waiting + cleared * 2 + ((status >> (4 + boardId)) & 1) * 4 + answersSeen * 8);
+		}
+		if (late)
+			return;
+	} while (!sharedMem->status.compare_exchange_weak(status, status | (0x10 << boardId)));
+}
+
 // Slaves only. Returns true if the master has switched banks since the last call.
 bool Multiboard::checkBankSwitch()
 {
@@ -713,6 +737,11 @@ bool Multiboard::checkBankSwitch()
 		asic_RaiseInterrupt(holly_GDROM_CMD);
 	}
 	g2status = newStatus;
+	if (switched)
+	{
+		switchSeen = sh4_sched_now64();
+		answersSeen = 0;
+	}
 	return switched;
 }
 
@@ -848,18 +877,7 @@ bool Multiboard::writeG1(u32 addr, u32 data, u32 size)
 				asic_CancelInterrupt(holly_GDROM_CMD);
 				break;
 			case 4: // board ready
-				// A bank switch interrupts a board that waits for it. When that interrupt is only due now, this answer is
-				// from before the switch.
-				if (checkBankSwitch())
-				{
-					const bool enabled = ((SB_IML2EXT | SB_IML4EXT | SB_IML6EXT) & 1) != 0, due = p_sh4rcb->cntx.interrupt_pend != 0;
-					MEASURE_TRACE("mbstale", enabled * 2 + due);
-					// Test only: GDXSV_TEST_MBSTALE=1 takes it anyway, as dev does
-					static const bool keep = std::getenv("GDXSV_TEST_MBSTALE") != nullptr;
-					if (enabled && due && !keep)
-						break;
-				}
-				sharedMem->status.fetch_or(0x10 << boardId);
+				boardAnswers();
 				break;
 			default:
 				break;
@@ -944,6 +962,8 @@ void Multiboard::writeG2Ext(u32 addr, u32 data, u32 size)
 			MEASURE_TRACE("mbold", sharedMem->status);
 			MEASURE_TRACE("mbset", data);
 			MEASURE_TRACE("mbcyc", sh4_sched_now64() & 0x7fffffff);
+			// Before the status, so no slave can see the new one without it
+			sharedMem->cleared = ((sharedMem->status ^ data) & 1) == 0;
 			sharedMem->status = data;
 		}
 		break;
