@@ -193,6 +193,23 @@ bool NaomiNetwork::startNetwork()
 	return false;
 }
 
+void NaomiNetwork::receiveData(u16 number, const u8 *data, size_t size)
+{
+	if (number < slotCount)
+		// Its new link is up, so all cabinets are there
+		cabinetsBefore = slotCount;
+	if (anyNumber)
+	{
+		nextNumber = number;
+		anyNumber = false;
+	}
+	// From before the new link, or sent again
+	if ((u16)(number - nextNumber) >= 32
+			|| std::any_of(received.begin(), received.end(), [number](const DataPacket& p) { return p.number == number; }))
+		return;
+	received.push_back({ number, std::vector<u8>(data, data + size) });
+}
+
 bool NaomiNetwork::receive(const sockaddr_in *addr, const Packet *packet, u32 size)
 {
 	DEBUG_LOG(NETWORK, "Received port %d pckt %d size %x", ntohs(addr->sin_port), packet->type, size - (u32)packet->size(0));
@@ -288,20 +305,18 @@ bool NaomiNetwork::receive(const sockaddr_in *addr, const Packet *packet, u32 si
 
 	case Data:
 	{
-		const u16 number = packet->data.packetNumber;
-		if (number < slotCount)
-			// Its new link is up, so all cabinets are there
-			cabinetsBefore = slotCount;
-		if (anyNumber)
+		const u8 *p = packet->data.payload;
+		const u8 *end = (const u8 *)packet + size;
+		u16 head[2];	// number, size
+		for (int i = 0; i < packet->data.packetNumber && end - p >= (ptrdiff_t)sizeof(head); i++)
 		{
-			nextNumber = number;
-			anyNumber = false;
+			memcpy(head, p, sizeof(head));
+			p += sizeof(head);
+			if (end - p < head[1])
+				break;
+			receiveData(head[0], p, head[1]);
+			p += head[1];
 		}
-		// From before the new link, or sent again
-		if ((u16)(number - nextNumber) >= 32
-				|| std::any_of(received.begin(), received.end(), [number](const DataPacket& p) { return p.number == number; }))
-			break;
-		received.push_back({ number, std::vector<u8>(packet->data.payload, packet->data.payload + size - packet->size(0)) });
 		return true;
 	}
 

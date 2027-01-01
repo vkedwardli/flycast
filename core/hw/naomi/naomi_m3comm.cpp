@@ -348,14 +348,14 @@ void NaomiM3Comm::vblank()
 		// Without every packet, in order, the games lose each other and freeze. So when a cabinet lags or a packet gets lost,
 		// the others wait. Once nothing came for 5 seconds, don't wait that long again until something does.
 		const auto timeout = std::chrono::milliseconds(partnerGone ? 100 : 5000);
-		the_clock::time_point nextResend = start + std::chrono::milliseconds(5);
+		the_clock::time_point nextResend = start + std::chrono::milliseconds(30);
 		bool received;
 		while (!(received = receiveNetwork()) && the_clock::now() - start < timeout)
 		{
 			if (the_clock::now() >= nextResend)
 			{
 				naomiNetwork.resend();
-				nextResend = the_clock::now() + std::chrono::milliseconds(the_clock::now() - start < std::chrono::milliseconds(100) ? 5 : 30);
+				nextResend = the_clock::now() + std::chrono::milliseconds(30);
 			}
 			if (the_clock::now() - start > std::chrono::milliseconds(30))
 				std::this_thread::sleep_for(std::chrono::milliseconds(1));

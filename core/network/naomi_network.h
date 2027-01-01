@@ -122,8 +122,7 @@ public:
 	// The next cabinet may have missed some. It drops those that it has
 	void resend()
 	{
-		for (const DataPacket& p : sent)
-			sendData(p);
+		sendLast(sent.size());
 	}
 
 	void send(u8 *data, u32 size, u16 packetNumber)
@@ -134,9 +133,7 @@ public:
 		while (sent.size() > (size_t)slotCount)
 			sent.pop_front();
 		// The one before goes along, in case it got lost
-		if (sent.size() > 1)
-			sendData(sent[sent.size() - 2]);
-		sendData(sent.back());
+		sendLast(2);
 	}
 
 	int getSlotCount() const { return slotCount; }
@@ -211,23 +208,40 @@ private:
 		std::vector<u8> data;
 	};
 
-	void sendData(const DataPacket& p)
+	// Sends the last ones again, newest first, as many as fit in one datagram.
+	// Above 1200 bytes, VPNs such as Tailscale would have to split it.
+	void sendLast(size_t count)
 	{
-		// GDXSV_TEST_NETLOSS: this many of 10000 data packets get lost, from 30 s after the first one
+		Packet packet(Data);
+		packet.data.packetNumber = 0;	// how many are inside
+		size_t size = 0;
+		for (auto it = sent.rbegin(); it != sent.rend() && packet.data.packetNumber < count; ++it)
+		{
+			const u16 head[2] { it->number, (u16)it->data.size() };
+			const size_t newSize = size + sizeof(head) + it->data.size();
+			if (newSize > sizeof(packet.data.payload) || (size != 0 && newSize > 1200))
+				break;
+			memcpy(packet.data.payload + size, head, sizeof(head));
+			memcpy(packet.data.payload + size + sizeof(head), it->data.data(), it->data.size());
+			size = newSize;
+			packet.data.packetNumber++;
+		}
+		// GDXSV_TEST_NETLOSS: this many of 10000 datagrams get lost, from 30 s after the first one
 		static const int loss = std::getenv("GDXSV_TEST_NETLOSS") != nullptr ? atoi(std::getenv("GDXSV_TEST_NETLOSS")) : 0;
-		static int count;
+		static int count_;
 		static u32 seed = 12345 + slotId * 777;
 		seed = seed * 1103515245 + 12345;
-		if (loss > 0 && ++count > 1800 && (int)((seed >> 16) % 10000) < loss)
+		if (++count_ % 600 == 1)
+			MEASURE_TRACE("netsize", packet.size(size) * 10 + packet.data.packetNumber);
+		if (loss > 0 && count_ > 1800 && (int)((seed >> 16) % 10000) < loss)
 		{
-			MEASURE_TRACE("netlost", p.number);
+			MEASURE_TRACE("netlost", sent.back().number);
 			return;
 		}
-		Packet packet(Data);
-		memcpy(packet.data.payload, p.data.data(), p.data.size());
-		packet.data.packetNumber = p.number;
-		send(&nextPeer, &packet, packet.size(p.data.size()));
+		send(&nextPeer, &packet, packet.size(size));
 	}
+
+	void receiveData(u16 number, const u8 *data, size_t size);
 
 	bool init();
 
