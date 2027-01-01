@@ -24,6 +24,8 @@
 #include "emulator.h"
 #include "oslib/oslib.h"
 
+#include "ui/measure.h"
+
 #include <algorithm>
 #include <atomic>
 #include <future>
@@ -83,6 +85,16 @@ public:
 		Packet packet(Data);
 		memcpy(packet.data.payload, data, size);
 		packet.data.packetNumber = packetNumber;
+		// GDXSV_TEST_NETLOSS: this many of 10000 data packets get lost, from 30 s after the first one
+		static const int loss = std::getenv("GDXSV_TEST_NETLOSS") != nullptr ? atoi(std::getenv("GDXSV_TEST_NETLOSS")) : 0;
+		static int sent;
+		static u32 seed = 12345 + slotId * 777;
+		seed = seed * 1103515245 + 12345;
+		if (loss > 0 && ++sent > 1800 && (int)((seed >> 16) % 10000) < loss)
+		{
+			MEASURE_TRACE("netlost", packetNumber);
+			return;
+		}
 		send(&nextPeer, &packet, packet.size(size));
 	}
 
