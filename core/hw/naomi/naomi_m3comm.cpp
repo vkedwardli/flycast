@@ -309,7 +309,9 @@ void NaomiM3Comm::waitForRing()
 	const u32 slot_size = swap16(*(u16*)&m68k_ram[0x204]);
 	const u32 packet_size = slot_size * slot_count;
 	// The game's data goes along: the game looks at all cabinets' data as soon as the link is up
-	while (there < others && the_clock::now() - start < std::chrono::seconds(5))
+	// The data goes round the whole ring in one frame: the last cabinet sends first, the others pass it on
+	const bool last = slot_id == others;
+	while (the_clock::now() - start < std::chrono::seconds(5))
 	{
 		if (the_clock::now() >= nextSend)
 		{
@@ -321,13 +323,14 @@ void NaomiM3Comm::waitForRing()
 		if (before > there)
 		{
 			there = before;
+			*(u16*)&comm_ram[6] = swap16(before - 1);
 			nextSend = the_clock::now();
 		}
 		else
 			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		if (last ? there >= others : receiveNetwork())
+			break;
 	}
-	// The next cabinet may still need this one
-	naomiNetwork.sendHello(&comm_ram[0x100], packet_size, there);
 	packet_number = others;
 }
 
