@@ -133,6 +133,9 @@ public:
 		// A cabinet can't get further ahead of the next one than this
 		while (sent.size() > (size_t)slotCount)
 			sent.pop_front();
+		// The one before goes along, in case it got lost
+		if (sent.size() > 1)
+			sendData(sent[sent.size() - 2]);
 		sendData(sent.back());
 	}
 
