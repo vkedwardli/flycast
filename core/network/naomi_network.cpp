@@ -322,6 +322,7 @@ bool NaomiNetwork::receive(const sockaddr_in *addr, const Packet *packet, u32 si
 
 	case Hello:
 		cabinetsBefore = std::max<int>(cabinetsBefore, packet->data.packetNumber);
+		helloData.assign(packet->data.payload, (const u8 *)packet + size);
 		break;
 
 	case Ack:

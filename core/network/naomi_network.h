@@ -66,28 +66,34 @@ public:
 		}
 	}
 
-	// A new link: forget the packets of the last one
-	void restartLink()
+	// A new link: forget the packets of the last one. first: the number of its first packet
+	void restartLink(u16 first)
 	{
 		received.clear();
 		sent.clear();
-		nextNumber = 0;
+		nextNumber = first;
 		cabinetsBefore = -1;
+		helloData.clear();
 		anyNumber = false;
 	}
 
-	// How many cabinets before the previous one are there, by its last Hello. -1: none came
-	int receiveHello()
+	// How many cabinets before the previous one are there, by its last Hello. -1: none came.
+	// Its data is copied if there is some new
+	int receiveHello(u8 *data, u32 size)
 	{
 		poll();
+		memcpy(data, helloData.data(), std::min<size_t>(size, helloData.size()));
+		helloData.clear();
 		return cabinetsBefore;
 	}
 
-	void sendHello(u16 cabinets)
+	void sendHello(const u8 *data, u32 size, u16 cabinets)
 	{
+		verify(size < sizeof(Packet::data.payload));
 		Packet packet(Hello);
 		packet.data.packetNumber = cabinets;
-		send(&nextPeer, &packet, packet.size());
+		memcpy(packet.data.payload, data, size);
+		send(&nextPeer, &packet, packet.size(size));
 	}
 
 	// Gives the packets strictly in order
@@ -122,7 +128,8 @@ public:
 	// The next cabinet may have missed some. It drops those that it has
 	void resend()
 	{
-		sendLast(sent.size());
+		for (size_t skip = 0; skip < sent.size(); )
+			skip += sendLast(sent.size(), skip);
 	}
 
 	void send(u8 *data, u32 size, u16 packetNumber)
@@ -208,14 +215,14 @@ private:
 		std::vector<u8> data;
 	};
 
-	// Sends the last ones again, newest first, as many as fit in one datagram.
+	// Sends the last ones, newest first, as many as fit in one datagram, and returns how many.
 	// Above 1200 bytes, VPNs such as Tailscale would have to split it.
-	void sendLast(size_t count)
+	size_t sendLast(size_t count, size_t skip = 0)
 	{
 		Packet packet(Data);
 		packet.data.packetNumber = 0;	// how many are inside
 		size_t size = 0;
-		for (auto it = sent.rbegin(); it != sent.rend() && packet.data.packetNumber < count; ++it)
+		for (auto it = sent.rbegin() + skip; it != sent.rend() && packet.data.packetNumber < count; ++it)
 		{
 			const u16 head[2] { it->number, (u16)it->data.size() };
 			const size_t newSize = size + sizeof(head) + it->data.size();
@@ -236,9 +243,10 @@ private:
 		if (loss > 0 && count_ > 1800 && (int)((seed >> 16) % 10000) < loss)
 		{
 			MEASURE_TRACE("netlost", sent.back().number);
-			return;
+			return packet.data.packetNumber;
 		}
 		send(&nextPeer, &packet, packet.size(size));
+		return packet.data.packetNumber;
 	}
 
 	void receiveData(u16 number, const u8 *data, size_t size);
@@ -304,6 +312,7 @@ private:
 	u16 nextNumber = 0;				// of the next packet to give
 	bool anyNumber = false;			// the next one to arrive counts as the next packet
 	int cabinetsBefore = -1;
+	std::vector<u8> helloData;
 	bool _startNow = false;
 	int maxSlots = 0;
 	bool satelliteSupported = false;
