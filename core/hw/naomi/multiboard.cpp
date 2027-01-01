@@ -854,7 +854,9 @@ bool Multiboard::writeG1(u32 addr, u32 data, u32 size)
 				{
 					const bool enabled = ((SB_IML2EXT | SB_IML4EXT | SB_IML6EXT) & 1) != 0, due = p_sh4rcb->cntx.interrupt_pend != 0;
 					MEASURE_TRACE("mbstale", enabled * 2 + due);
-					if (enabled && due)
+					// Test only: GDXSV_TEST_MBSTALE=1 takes it anyway, as dev does
+					static const bool keep = std::getenv("GDXSV_TEST_MBSTALE") != nullptr;
+					if (enabled && due && !keep)
 						break;
 				}
 				sharedMem->status.fetch_or(0x10 << boardId);
