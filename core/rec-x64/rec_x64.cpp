@@ -4,6 +4,7 @@
 
 //#define CANONICAL_TEST
 
+#include <cstdlib>
 #include <xbyak/xbyak.h>
 #include <xbyak/xbyak_util.h>
 using namespace Xbyak::util;
@@ -448,7 +449,7 @@ public:
 					{
 						movss(rd, rs1);
 					}
-					if (cpu.has(Cpu::tFMA) && !config::GGPOEnable)
+					if (cpu.has(Cpu::tFMA) && !config::GGPOEnable && std::getenv("GDXSV_TEST_NOFMA") == nullptr)
 						vfmadd231ss(rd, rs2, rs3);
 					else
 					{
