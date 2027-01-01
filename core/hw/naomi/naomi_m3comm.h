@@ -39,6 +39,7 @@ private:
 	bool receiveNetwork();
 	void sendNetwork();
 	void connectedState();
+	void waitForRing();
 
 	u16 comm_ctrl = 0xC000;
 	u16 comm_offset = 0;
@@ -50,5 +51,6 @@ private:
 
 	int slot_count = 0;
 	int slot_id = 0;
-	bool partnerSeen = false;	// since the link came up
+	bool ringUp = false;		// all cabinets are there
+	u16 received_number = 0;	// of the last packet
 };

@@ -101,13 +101,7 @@ void NaomiM3Comm::connectNetwork()
 			delayed = true;
 			std::this_thread::sleep_for(std::chrono::milliseconds(atoi(ms)));
 		}
-		partnerSeen = std::getenv("GDXSV_TEST_OLDLINK") != nullptr;
-		if (!partnerSeen)
-			try {
-				sendNetwork();
-			} catch (const FlycastException& e) {
-				WARN_LOG(NETWORK, "%s", e.what());
-			}
+		ringUp = std::getenv("GDXSV_TEST_OLDLINK") != nullptr;
 	}
 }
 
@@ -122,6 +116,7 @@ bool NaomiM3Comm::receiveNetwork()
 	if (!naomiNetwork.receive(buf.get(), packet_size, &packetNumber))
 		return false;
 
+	received_number = packetNumber;
 	*(u16*)&comm_ram[6] = swap16(packetNumber);
 	MEASURE_TRACE("netnum", packetNumber);
 	memcpy(&comm_ram[0x100 + slot_size], buf.get(), packet_size);
@@ -299,6 +294,35 @@ bool NaomiM3Comm::DmaStart(u32 addr, u32 data)
 	return true;
 }
 
+// Games check the link right after they start it, and some fail when a cabinet is still starting. A cabinet only hears from the
+// one before it, so each one passes on how many before it are there. 5 seconds at most.
+void NaomiM3Comm::waitForRing()
+{
+	using the_clock = std::chrono::steady_clock;
+	const the_clock::time_point start = the_clock::now();
+	the_clock::time_point nextSend = start;
+	const int others = slot_count - 1;
+	int there = 0;
+	while (there < others && the_clock::now() - start < std::chrono::seconds(5))
+	{
+		if (the_clock::now() >= nextSend)
+		{
+			// again and again: a packet may get lost
+			packet_number = there;
+			sendNetwork();
+			nextSend = the_clock::now() + std::chrono::milliseconds(50);
+		}
+		if (!receiveNetwork())
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		else if (received_number + 1 > there)
+		{
+			there = received_number + 1;
+			nextSend = the_clock::now();
+		}
+	}
+	packet_number = others;
+}
+
 void NaomiM3Comm::vblank()
 {
 	if ((comm_ctrl & COMM_CTRL_RESET) == 0 || comm_status2 == 0)
@@ -307,14 +331,18 @@ void NaomiM3Comm::vblank()
 	using the_clock = std::chrono::high_resolution_clock;
 	the_clock::time_point start = the_clock::now();
 	try {
+		if (!ringUp)
+		{
+			waitForRing();
+			MEASURE_TRACE("ringwait", std::chrono::duration_cast<std::chrono::milliseconds>(the_clock::now() - start).count());
+			ringUp = true;
+			sendNetwork();
+			return;
+		}
 		bool received = false;
-		const auto timeout = std::chrono::milliseconds(partnerSeen ? 100 : 5000);
 		do {
 			received = receiveNetwork();
-			if (!received && !partnerSeen)
-				std::this_thread::sleep_for(std::chrono::milliseconds(1));
-		} while (!received && the_clock::now() - start < timeout);
-		partnerSeen = true;
+		} while (!received && the_clock::now() - start < std::chrono::milliseconds(100));
 		if (!received)
 			INFO_LOG(NETWORK, "No data received");
 		// Microseconds of waiting for the other cabinet. Negative: nothing came
