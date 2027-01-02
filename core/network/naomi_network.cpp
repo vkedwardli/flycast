@@ -30,6 +30,12 @@ using namespace i18n;
 
 NaomiNetwork naomiNetwork;
 
+static u32 timeUs()
+{
+	using namespace std::chrono;
+	return (u32)duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count();
+}
+
 bool NaomiNetwork::init()
 {
 	if (!config::NetworkEnable)
@@ -83,6 +89,7 @@ bool NaomiNetwork::startNetwork()
 	slotId = 0;
 	slotCount = 0;
 	slaves.clear();
+	cabinets.clear();
 	refusedVersion = false;
 
 	using namespace std::chrono;
@@ -127,12 +134,18 @@ bool NaomiNetwork::startNetwork()
 			packet.start.fpu = FPU_NEWEST;
 			for (const auto& slave : slaves)
 				packet.start.fpu = std::min(packet.start.fpu, slave.newestFpu);
+			packet.start.cabinets[0] = {};
+			cabinets.push_back({});
+			for (const auto& slave : slaves)
+			{
+				packet.start.cabinets[cabinets.size()] = { slave.addr.sin_addr.s_addr, slave.addr.sin_port };
+				cabinets.push_back(slave.addr);
+			}
 			for (auto& slave : slaves)
 				send(&slave.addr, &packet, packet.size());
 
-			nextPeer = slaves[0].addr;
-
 			os_notify(T("Starting game"), 2000);
+			measurePing();
 			setNaomiNetworkConfig(0, slotCount);
 
 			return true;
@@ -193,6 +206,7 @@ bool NaomiNetwork::startNetwork()
 		}
 		if (!networkStopping && _startNow)
 		{
+			measurePing();
 			setNaomiNetworkConfig(slotId, slotCount, config::NaomiSatellite && satelliteSupported);
 			return true;
 		}
@@ -200,21 +214,62 @@ bool NaomiNetwork::startNetwork()
 	return false;
 }
 
-void NaomiNetwork::receiveData(u16 number, const u8 *data, size_t size)
+// Returns as soon as one arrives
+void NaomiNetwork::waitForPacket(int ms)
 {
-	if (number < slotCount)
-		// The first packets of a link: the previous cabinet already has everybody's first data
-		firstDataCabinets = slotCount - 1;
-	if (acceptAnyNumber)
+	fd_set fds;
+	FD_ZERO(&fds);
+	FD_SET(sock, &fds);
+	timeval tv{ 0, ms * 1000 };
+	select((int)sock + 1, &fds, nullptr, nullptr, &tv);
+}
+
+// All cabinets do this at the same time, and answer each other in poll()
+void NaomiNetwork::measurePing()
+{
+	using namespace std::chrono;
+	constexpr int PINGS = 30;
+	constexpr int WARM_UP = 10;	// the first ones are often slow
+	constexpr auto INTERVAL = milliseconds(50);
+
+	pings.clear();
+	const auto start = steady_clock::now();
+	for (int sent = 0; sent < PINGS && !networkStopping; )
 	{
-		nextNumber = number;
-		acceptAnyNumber = false;
+		if (steady_clock::now() - start >= sent * INTERVAL)
+		{
+			if (sent == WARM_UP)
+				// Forget the answers so far
+				pings.clear();
+			Packet packet(Ping);
+			packet.ping.slotId = slotId;
+			packet.ping.sentTime = timeUs();
+			sendToOthers(packet, packet.size());
+			sent++;
+		}
+		// A plain sleep would make the pings look longer
+		waitForPacket(5);
+		poll();
 	}
+	slowestPing = 0;
+	for (auto& [slot, times] : pings)
+	{
+		std::sort(times.begin(), times.end());
+		const int ping = times[times.size() / 2] / 1000;	// the median
+		NOTICE_LOG(NETWORK, "Ping to cabinet %d: %d ms (%d answers)", slot, ping, (int)times.size());
+		slowestPing = std::max(slowestPing, ping);
+	}
+}
+
+void NaomiNetwork::receiveData(u16 slot, u16 number, const u8 *data, size_t size)
+{
+	if (number == 0)
+		// The first data. It means ready too, in case the Ready packet got lost
+		readyCabinets.insert(slot);
 	// A packet that was already returned, or one of the last link, is far ahead because the numbers wrap around
 	const bool tooOld = (u16)(number - nextNumber) >= 32;
-	const bool alreadyHere = std::any_of(received.begin(), received.end(), [number](const DataPacket& p) { return p.number == number; });
-	if (!tooOld && !alreadyHere)
-		received.push_back({ number, std::vector<u8>(data, data + size) });
+	if (!tooOld && findData(slot, number) == nullptr)
+		received.push_back({ slot, number, std::vector<u8>(data, data + size) });
 }
 
 bool NaomiNetwork::receive(const sockaddr_in *addr, const Packet *packet, u32 size)
@@ -237,7 +292,8 @@ bool NaomiNetwork::receive(const sockaddr_in *addr, const Packet *packet, u32 si
 			Slave *slave = findSlave(addr);
 			if (slave == nullptr)
 			{
-				if (maxSlots != 0 && slaves.size() >= (unsigned)maxSlots - 1)
+				const size_t maxSlaves = (maxSlots != 0 ? maxSlots : MAX_CABINETS) - 1;
+				if (slaves.size() >= maxSlaves)
 				{
 					INFO_LOG(NETWORK, "Server is full. Sending NAK");
 					sendNack(addr, Refused);
@@ -251,29 +307,7 @@ bool NaomiNetwork::receive(const sockaddr_in *addr, const Packet *packet, u32 si
 			}
 			Packet reply(SyncReply);
 			reply.sync.nodeId = (u16)(slave - &slaves[0] + 1);
-			if (slave - &slaves[0] + 1 < (int)slaves.size())
-			{
-				Slave *nextSlave = &slaves[slave - &slaves[0] + 1];
-				reply.sync.nextNodeIp = nextSlave->addr.sin_addr.s_addr;
-				reply.sync.nextNodePort = nextSlave->addr.sin_port;
-			}
-			else
-			{
-				//FIXME local ip?
-				reply.sync.nextNodeIp = 0;
-				reply.sync.nextNodePort = htons(config::LocalPort);
-			}
 			send(addr, &reply, reply.size());
-
-			if (reply.sync.nodeId > 1)
-			{
-				// notify previous slave of nextNode change
-				reply.sync.nextNodeIp = addr->sin_addr.s_addr;
-				reply.sync.nextNodePort = addr->sin_port;
-				reply.sync.nodeId--;
-				slave = &slaves[reply.sync.nodeId - 1];
-				send(&slave->addr, &reply, reply.size());
-			}
 		}
 		else if (findSlave(addr) != nullptr)
 		{
@@ -292,9 +326,6 @@ bool NaomiNetwork::receive(const sockaddr_in *addr, const Packet *packet, u32 si
 		{
 			serverIp = addr->sin_addr.s_addr;
 			slotId = packet->sync.nodeId;
-			nextPeer.sin_family = AF_INET;
-			nextPeer.sin_port = packet->sync.nextNodePort;
-			nextPeer.sin_addr.s_addr = packet->sync.nextNodeIp == 0 ? addr->sin_addr.s_addr : packet->sync.nextNodeIp;
 			std::string notif = strprintf(T("Connected as slot %d"), slotId);
 			os_notify(notif.c_str(), 2000);
 		}
@@ -304,24 +335,45 @@ bool NaomiNetwork::receive(const sockaddr_in *addr, const Packet *packet, u32 si
 		if (!_startNow)
 		{
 			slotCount = packet->start.nodeCount;
+			if (slotCount > MAX_CABINETS)
+				throw Exception("Too many cabinets");
+			for (int slot = 0; slot < slotCount; slot++)
+			{
+				sockaddr_in cabinet = *addr;
+				if (packet->start.cabinets[slot].ip != 0)
+				{
+					cabinet.sin_addr.s_addr = packet->start.cabinets[slot].ip;
+					cabinet.sin_port = packet->start.cabinets[slot].port;
+				}
+				cabinets.push_back(cabinet);
+			}
 			sendAck(addr);
 			_startNow = true;
 		}
 		break;
 
 	case Data:
-		receiveData(packet->data.packetNumber, packet->data.payload, size - packet->size(0));
+		receiveData(packet->data.slotId, packet->data.packetNumber, packet->data.payload, size - packet->size(0));
 		return true;
 
 	case Ready:
-		readyBefore = std::max<int>(readyBefore, packet->ring.cabinets);
+		readyCabinets.insert(packet->ready.slotId);
 		break;
 
-	case FirstData:
-		firstDataCabinets = std::max<int>(firstDataCabinets, packet->ring.cabinets);
-		firstData.assign(packet->ring.payload, (const u8 *)packet + size);
-		// It is only sent once all cabinets are ready
-		readyBefore = slotCount - 1;
+	case Ping:
+		{
+			if (packet->ping.slotId < cabinets.size())
+				// This address works. The one from the main cabinet may only work in its own home network
+				cabinets[packet->ping.slotId] = *addr;
+			Packet reply(Pong);
+			reply.ping.slotId = slotId;
+			reply.ping.sentTime = packet->ping.sentTime;
+			send(addr, &reply, reply.size());
+		}
+		break;
+
+	case Pong:
+		pings[packet->ping.slotId].push_back((int)(timeUs() - packet->ping.sentTime));
 		break;
 
 	case Ack:

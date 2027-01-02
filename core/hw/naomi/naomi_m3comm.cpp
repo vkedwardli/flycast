@@ -34,7 +34,6 @@
 #include "oslib/i18n.h"
 
 #include <chrono>
-#include <memory>
 #include <thread>
 
 using namespace std::chrono_literals;
@@ -85,14 +84,22 @@ void NaomiM3Comm::closeNetwork()
 	memset(m68k_ram, 0, 128_KB);
 	memset(comm_ram, 0, 128_KB);
 	packet_number = 0;
+	frameNumber = 0;
 	slot_count = 0;
 	slot_id = 0;
 }
 
 void NaomiM3Comm::connectNetwork()
 {
-	os_notify(i18n::T("Network started"), 5000);
+	// The data has two frames (33 ms) to get here, which is half a ping. But emulating a frame takes some of that time
+	constexpr int MAX_PING = 50;	// ms
+	const int ping = naomiNetwork.getSlowestPing();
+	if (ping > MAX_PING)
+		os_notify(strprintf(i18n::T("Ping %d ms: the game may run slow"), ping).c_str(), 10000);
+	else
+		os_notify(i18n::T("Network started"), 5000);
 	packet_number = 0;
+	frameNumber = 0;
 	slot_count = naomiNetwork.getSlotCount();
 	slot_id = naomiNetwork.getSlotId();
 	if (slot_count >= 2)
@@ -102,32 +109,32 @@ void NaomiM3Comm::connectNetwork()
 		linkState = LinkState::WaitingForCabinets;
 		waitingFrames = 0;
 		dataStopped = false;
-		naomiNetwork.clearReady();
+		naomiNetwork.restartLink();
 		EventManager::listen(Event::VBlank, vblankCallback, this);
 	}
 }
 
 bool NaomiM3Comm::receiveNetwork()
 {
-	const u32 slot_size = swap16(*(u16*)&m68k_ram[0x204]);
-	const u32 packet_size = slot_size * slot_count;
-
-	std::unique_ptr<u8[]> buf = std::make_unique<u8[]>(packet_size);
-
-	u16 packetNumber;
-	if (!naomiNetwork.receive(buf.get(), packet_size, &packetNumber))
+	if (!naomiNetwork.allReceived())
 		return false;
 
-	*(u16*)&comm_ram[6] = swap16(packetNumber);
-	memcpy(&comm_ram[0x100 + slot_size], buf.get(), packet_size);
+	const u32 slot_size = swap16(*(u16*)&m68k_ram[0x204]);
+	// The real boards form a ring, so games expect this order: the previous cabinet's data, then the one before it... and ours last
+	for (int i = 1; i <= slot_count; i++)
+	{
+		const int cabinet = (slot_id + slot_count - i) % slot_count;
+		naomiNetwork.getData(cabinet, &comm_ram[0x100 + i * slot_size], slot_size);
+	}
+	naomiNetwork.nextPacket();
 
 	return true;
 }
 
 void NaomiM3Comm::sendNetwork()
 {
-	const u32 packet_size = swap16(*(u16*)&m68k_ram[0x204]) * slot_count;
-	naomiNetwork.send(&comm_ram[0x100], packet_size, packet_number);
+	const u32 slot_size = swap16(*(u16*)&m68k_ram[0x204]);
+	naomiNetwork.send(&comm_ram[0x100], slot_size, packet_number);
 	packet_number++;
 }
 
@@ -304,50 +311,11 @@ void NaomiM3Comm::waitForCabinets()
 	if (waitingFrames < FRAMES_UNTIL_READY)
 		return;
 
-	const int others = slot_count - 1;
-	const int ready = std::min(others, naomiNetwork.getReady());
-	naomiNetwork.sendReady(ready + 1);
-	if (ready == others)
+	naomiNetwork.sendReady();
+	if (naomiNetwork.othersReady())
 	{
 		connectedState();
-		linkState = LinkState::SharingFirstData;
-	}
-}
-
-// Games need the data of all cabinets as soon as the link is up. So pass it round the ring until everybody has it.
-// The last cabinet then sends the first normal packet, and the others follow when it reaches them
-void NaomiM3Comm::shareFirstData()
-{
-	const u32 slot_size = swap16(*(u16*)&m68k_ram[0x204]);
-	const u32 packet_size = slot_size * slot_count;
-	const int others = slot_count - 1;
-	const bool last = slot_id == others;
-	int arrived = 0;	// how many cabinets' data is here
-
-	naomiNetwork.restartLink(others);
-	packet_number = others;
-	const the_clock::time_point start = the_clock::now();
-	the_clock::time_point nextSend = start;
-	while (the_clock::now() - start < LINK_TIMEOUT)
-	{
-		if (the_clock::now() >= nextSend)
-		{
-			// Again and again, since a packet may get lost
-			naomiNetwork.sendFirstData(&comm_ram[0x100], packet_size, arrived + 1);
-			nextSend = the_clock::now() + 50ms;
-		}
-		const int cabinets = std::min(others, naomiNetwork.receiveFirstData(&comm_ram[0x100 + slot_size], packet_size));
-		if (cabinets > arrived)
-		{
-			arrived = cabinets;
-			*(u16*)&comm_ram[6] = swap16(arrived - 1);
-			// Pass it on right away
-			nextSend = the_clock::now();
-		}
-		else
-			std::this_thread::sleep_for(1ms);
-		if (last ? arrived == others : receiveNetwork())
-			break;
+		linkState = LinkState::Up;
 	}
 }
 
@@ -366,7 +334,7 @@ bool NaomiM3Comm::waitForData()
 			return false;
 		if (now >= nextResend)
 		{
-			// The data goes round, so the missing packet may be one of ours
+			// Another cabinet may be waiting too, because it missed one of ours
 			naomiNetwork.resend();
 			nextResend = now + LATE;
 		}
@@ -374,6 +342,31 @@ bool NaomiM3Comm::waitForData()
 			std::this_thread::sleep_for(1ms);
 	}
 	return true;
+}
+
+// Shows the same data to the game on the same frame on all cabinets.
+// Spawn and Heavy Metal: Geomatrix need that: they pick the map from a counter that the main cabinet sends on every frame.
+//
+// The data is shown one frame late, so that it has more time to arrive. This adds no lag to the buttons,
+// because these games only use them three frames after they were pressed. Two frames late would slow them down
+void NaomiM3Comm::exchangeData()
+{
+	if (!dataStopped)
+		sendNetwork();
+	// Showing the first data twice makes all later data one frame late
+	const bool showFirstDataAgain = frameNumber == 1;
+	if (!showFirstDataAgain)
+	{
+		dataStopped = !waitForData();
+		if (dataStopped)
+		{
+			// Wait for the same data again on the next vblank. Skipping it would put this cabinet ahead of the others
+			INFO_LOG(NETWORK, "No data received");
+			return;
+		}
+	}
+	frameNumber++;
+	*(u16*)&comm_ram[6] = swap16((u16)frameNumber);
 }
 
 void NaomiM3Comm::vblank()
@@ -388,20 +381,8 @@ void NaomiM3Comm::vblank()
 			waitForCabinets();
 			break;
 
-		case LinkState::SharingFirstData:
-			shareFirstData();
-			sendNetwork();
-			linkState = LinkState::Up;
-			break;
-
 		case LinkState::Up:
-			dataStopped = !waitForData();
-			if (dataStopped)
-			{
-				INFO_LOG(NETWORK, "No data received");
-				naomiNetwork.skipMissing();
-			}
-			sendNetwork();
+			exchangeData();
 			break;
 
 		case LinkState::Off:
