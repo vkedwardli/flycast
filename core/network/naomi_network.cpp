@@ -18,6 +18,7 @@
  */
 #include "naomi_network.h"
 #include "hw/naomi/naomi_flashrom.h"
+#include "hw/sh4/fpu_mode.h"
 #include "cfg/option.h"
 #include "stdclass.h"
 #include "oslib/oslib.h"
@@ -131,7 +132,7 @@ bool NaomiNetwork::startNetwork()
 			slotCount = slaves.size() + 1;
 			Packet packet(Start);
 			packet.start.nodeCount = slotCount;
-			packet.start.fpu = FPU_NEWEST;
+			packet.start.fpu = NEWEST_NETPLAY_MODE;
 			for (const auto& slave : slaves)
 				packet.start.fpu = std::min(packet.start.fpu, slave.newestFpu);
 			packet.start.cabinets[0] = {};
@@ -141,6 +142,7 @@ bool NaomiNetwork::startNetwork()
 				packet.start.cabinets[cabinets.size()] = { slave.addr.sin_addr.s_addr, slave.addr.sin_port };
 				cabinets.push_back(slave.addr);
 			}
+			setNetplayFpuMode(packet.start.fpu);
 			for (auto& slave : slaves)
 				send(&slave.addr, &packet, packet.size());
 
@@ -194,7 +196,7 @@ bool NaomiNetwork::startNetwork()
 				Packet packet(SyncReq);
 				packet.request.magic = REQUEST_MAGIC;
 				packet.request.linkVersion = LINK_VERSION;
-				packet.request.newestFpu = FPU_NEWEST;
+				packet.request.newestFpu = NEWEST_NETPLAY_MODE;
 				sockaddr_in serverAddr{};
 				serverAddr.sin_family = AF_INET;
 				serverAddr.sin_port = htons(serverPort);
@@ -347,6 +349,7 @@ bool NaomiNetwork::receive(const sockaddr_in *addr, const Packet *packet, u32 si
 				}
 				cabinets.push_back(cabinet);
 			}
+			setNetplayFpuMode(packet->start.fpu);
 			sendAck(addr);
 			_startNow = true;
 		}
