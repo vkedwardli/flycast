@@ -40,7 +40,7 @@ private:
 	void sendNetwork();
 	void connectedState();
 	void waitForCabinets();
-	void shareFirstData();
+	void exchangeData();
 	bool waitForData();
 
 	u16 comm_ctrl = 0xC000;
@@ -50,6 +50,7 @@ private:
 	u8 m68k_ram[128_KB];
 	u8 comm_ram[128_KB];
 	u16 packet_number = 0;
+	u32 frameNumber = 0;	// games watch it to see if the link is alive
 
 	int slot_count = 0;
 	int slot_id = 0;
@@ -58,10 +59,9 @@ private:
 	{
 		Off,
 		WaitingForCabinets,	// the game doesn't see a link yet
-		SharingFirstData,
 		Up
 	};
 	LinkState linkState = LinkState::Off;
 	int waitingFrames = 0;
-	bool dataStopped = false;	// nothing came from the previous cabinet for a long time
+	bool dataStopped = false;	// nothing came from another cabinet for a long time
 };

@@ -28,6 +28,8 @@
 #include <atomic>
 #include <deque>
 #include <future>
+#include <map>
+#include <set>
 #include <vector>
 
 class NaomiNetwork
@@ -64,104 +66,76 @@ public:
 		}
 	}
 
-	// Starting the link: a cabinet only hears from the one before it in the ring.
-	// So each one tells the next how many cabinets in a row are ready, itself included.
-	void sendReady(u16 cabinets)
+	// Starting the link: tell the others that this cabinet is ready
+	void sendReady()
 	{
 		Packet packet(Ready);
-		packet.ring.cabinets = cabinets;
-		send(&nextPeer, &packet, packet.size());
+		packet.ready.slotId = slotId;
+		sendToOthers(packet, packet.size());
 	}
 
-	// How many cabinets in a row before this one are ready
-	int getReady()
+	bool othersReady()
 	{
 		poll();
-		return readyBefore;
+		return (int)readyCabinets.size() == slotCount - 1;
 	}
 
-	void clearReady()
+	// Forget the last link. The new one starts with packet 0
+	void restartLink()
 	{
 		poll();
-		readyBefore = 0;
-	}
-
-	// Once all are ready, their first data goes round the ring. cabinets: how many have their data in it
-	void sendFirstData(const u8 *data, u32 size, u16 cabinets)
-	{
-		verify(size < sizeof(Packet::ring.payload));
-		Packet packet(FirstData);
-		packet.ring.cabinets = cabinets;
-		memcpy(packet.ring.payload, data, size);
-		send(&nextPeer, &packet, packet.size(size));
-	}
-
-	// Copies the first data if some has arrived. Returns how many cabinets have sent theirs so far
-	int receiveFirstData(u8 *data, u32 size)
-	{
-		poll();
-		memcpy(data, firstData.data(), std::min<size_t>(size, firstData.size()));
-		firstData.clear();
-		return firstDataCabinets;
-	}
-
-	// Forget the last link. firstNumber: the number of the new link's first packet
-	void restartLink(u16 firstNumber)
-	{
+		readyCabinets.clear();
 		received.clear();
 		sent.clear();
-		nextNumber = firstNumber;
-		acceptAnyNumber = false;
-		firstData.clear();
-		firstDataCabinets = 0;
+		nextNumber = 0;
 	}
 
-	// Returns the packets strictly in order
-	bool receive(u8 *data, u32 size, u16 *packetNumber)
+	// The next data that the game sees: has it arrived from all cabinets? Ours is there as soon as it is sent
+	bool allReceived()
 	{
 		poll();
-		auto it = std::find_if(received.begin(), received.end(), [this](const DataPacket& p) { return p.number == nextNumber; });
-		if (it == received.end())
-			return false;
-
-		memcpy(data, it->data.data(), std::min(size, (u32)it->data.size()));
-		*packetNumber = nextNumber++;
-		received.erase(it);
-
+		for (int slot = 0; slot < slotCount; slot++)
+			if (findData(slot, nextNumber) == nullptr)
+				return false;
 		return true;
 	}
 
-	// The next packet isn't coming: go on with the oldest one received, or else with the next one to arrive
-	void skipMissing()
+	// Only once allReceived() is true
+	void getData(int slot, u8 *data, u32 size)
 	{
-		if (received.empty())
-		{
-			acceptAnyNumber = true;
-			return;
-		}
-		auto it = std::min_element(received.begin(), received.end(), [this](const DataPacket& a, const DataPacket& b) {
-			return (u16)(a.number - nextNumber) < (u16)(b.number - nextNumber);
-		});
-		nextNumber = it->number;
+		const DataPacket *p = findData(slot, nextNumber);
+		memcpy(data, p->data.data(), std::min(size, (u32)p->data.size()));
 	}
 
-	// Send the last packets again, in case the next cabinet missed one. It ignores those it already has
+	// All cabinets' data has been copied: go on to the next one
+	void nextPacket()
+	{
+		received.erase(std::remove_if(received.begin(), received.end(), [this](const DataPacket& p) { return p.number == nextNumber; }),
+				received.end());
+		nextNumber++;
+	}
+
+	// Send the last packets again, in case another cabinet missed one. It ignores those it already has
 	void resend()
 	{
 		for (const DataPacket& p : sent)
 			sendData(p);
 	}
 
-	void send(u8 *data, u32 size, u16 packetNumber)
+	void send(const u8 *data, u32 size, u16 packetNumber)
 	{
 		verify(size < sizeof(Packet::data.payload));
-		sent.push_back({ packetNumber, std::vector<u8>(data, data + size) });
-		// The next cabinet can't be further behind than this
-		while (sent.size() > (size_t)slotCount)
+		sent.push_back({ (u16)slotId, packetNumber, std::vector<u8>(data, data + size) });
+		// The others can only be a frame or two behind, because they wait for our data too
+		while (sent.size() > 4)
 			sent.pop_front();
+		// The game gets its own data back too
+		received.push_back(sent.back());
 		sendData(sent.back());
 	}
 
+	// Of all the other cabinets, in ms
+	int getSlowestPing() const { return slowestPing; }
 	int getSlotCount() const { return slotCount; }
 	int getSlotId() const { return slotId; }
 	void startNow() {
@@ -182,7 +156,8 @@ private:
 		Ack,
 		NAck,
 		Ready,
-		FirstData
+		Ping,
+		Pong
 	};
 
 	// Cabinets can only link if they all have the same. Raise it when the packets change
@@ -192,6 +167,7 @@ private:
 	// The floating point rules. Cabinets use the newest that all of them know
 	static constexpr u16 FPU_LEGACY = 0;	// FpuMode::NetplayLegacy
 	static constexpr u16 FPU_NEWEST = FPU_LEGACY;	// the newest that this Flycast knows
+	static constexpr int MAX_CABINETS = 32;
 
 	enum NackReason : u16 {
 		Refused,
@@ -207,8 +183,6 @@ private:
 		union {
 			struct {
 				u16 nodeId;
-				u16 nextNodePort;
-				u32 nextNodeIp;
 			} sync;
 			struct {
 				u16 magic;
@@ -218,18 +192,26 @@ private:
 			struct {
 				u16 nodeCount;
 				u16 fpu;	// the rules all cabinets use. Only FPU_LEGACY exists, so nobody reads it yet
+				struct {
+					u32 ip;	// 0 for the main cabinet, which doesn't know its own address
+					u16 port;
+				} cabinets[MAX_CABINETS];
 			} start;
 			struct {
 				NackReason reason;
 			} nack;
 			struct {
+				u16 slotId;
 				u16 packetNumber;
 				u8 payload[0x4000];
 			} data;
 			struct {
-				u16 cabinets;
-				u8 payload[0x4000];	// only in FirstData
-			} ring;
+				u16 slotId;
+			} ready;
+			struct {
+				u16 slotId;		// the sender
+				u32 sentTime;	// us
+			} ping;
 		};
 
 		size_t size(size_t dataSize = 0) const
@@ -246,11 +228,14 @@ private:
 				sz += sizeof(start);
 				break;
 			case Data:
-				sz += sizeof(data.packetNumber) + dataSize;
+				sz += sizeof(data.slotId) + sizeof(data.packetNumber) + dataSize;
 				break;
 			case Ready:
-			case FirstData:
-				sz += sizeof(ring.cabinets) + dataSize;
+				sz += sizeof(ready);
+				break;
+			case Ping:
+			case Pong:
+				sz += sizeof(ping);
 				break;
 			case NAck:
 				sz += sizeof(nack);
@@ -265,6 +250,7 @@ private:
 
 	struct DataPacket
 	{
+		u16 slotId;
 		u16 number;
 		std::vector<u8> data;
 	};
@@ -273,11 +259,30 @@ private:
 	{
 		Packet packet(Data);
 		memcpy(packet.data.payload, p.data.data(), p.data.size());
+		packet.data.slotId = p.slotId;
 		packet.data.packetNumber = p.number;
-		send(&nextPeer, &packet, packet.size(p.data.size()));
+		sendToOthers(packet, packet.size(p.data.size()));
 	}
 
-	void receiveData(u16 number, const u8 *data, size_t size);
+	// Passing it round a ring, like the real boards, would take one trip per cabinet
+	void sendToOthers(const Packet& packet, u32 size)
+	{
+		for (int slot = 0; slot < (int)cabinets.size(); slot++)
+			if (slot != slotId)
+				send(&cabinets[slot], &packet, size);
+	}
+
+	const DataPacket *findData(int slot, u16 number) const
+	{
+		for (const DataPacket& p : received)
+			if (p.slotId == slot && p.number == number)
+				return &p;
+		return nullptr;
+	}
+
+	void receiveData(u16 slot, u16 number, const u8 *data, size_t size);
+	void waitForPacket(int ms);
+	void measurePing();
 
 	bool init();
 
@@ -341,14 +346,13 @@ private:
 	std::atomic<bool> networkStopping{ false };
 	MiniUPnP miniupnp;
 
-	sockaddr_in nextPeer;
+	std::vector<sockaddr_in> cabinets;	// by slot
 	std::deque<DataPacket> received;
 	std::deque<DataPacket> sent;		// the last ones, to send them again
-	u16 nextNumber = 0;					// the packet that receive() returns next
-	bool acceptAnyNumber = false;		// go on with whatever packet arrives next
-	int readyBefore = 0;
-	std::vector<u8> firstData;
-	int firstDataCabinets = 0;
+	u16 nextNumber = 0;					// the packet that getData() returns
+	std::set<int> readyCabinets;
+	std::map<int, std::vector<int>> pings;	// us, by slot
+	int slowestPing = 0;				// ms
 	bool _startNow = false;
 	bool refusedVersion = false;	// a cabinet with another version tried to connect
 	int maxSlots = 0;
